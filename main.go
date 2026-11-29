@@ -2,7 +2,7 @@ package main
 
 // git-picker: an interactive git branch picker that switches and pulls.
 //
-// Version: v1.11
+// Version: v1.12
 //
 // Finds the repository root, lists local and remote branches in a
 // fuzzy-selectable menu, switches to the chosen branch and pulls.
@@ -18,6 +18,13 @@ package main
 //
 // Ctrl+C commits. The message can be more than one line, and ctrl+enter is
 // what finishes it, because enter is what adds a line.
+//
+// In the file list ctrl+a ticks every file and ctrl+t turns the ticks off
+// and on again, so a file that was picked by mistake can be left out of the
+// commit.
+//
+// The question about a clone found on the clipboard is answered with enter
+// for yes, and escape for no.
 //
 // The keyboard is read straight from the console on Windows, because
 // bubbletea cannot tell ctrl+enter from enter there. The console is put on
@@ -45,7 +52,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const version = "v1.11"
+const version = "v1.12"
 
 func main() {
 	os.Exit(mainExitCode(os.Args[1:], os.Stdout, os.Stderr))

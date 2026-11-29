@@ -1,43 +1,54 @@
-## git-picker v1.11
+## git-picker v1.12
 
-The branch you are on is now at the top of the list, and the text panels
-scroll properly.
+Every file can be ticked at once, the ticks can be turned off again, and the
+clone question is answered with the enter key.
 
-### The branch you are on is at the top
+### Ctrl+A ticks every file
 
-The branch that is checked out is now the first row of the list, whatever
-the sort says and whatever you have typed to filter it. It is the branch
-you are most likely to want to see, and before it was buried somewhere in
-the middle whenever it was not one of the pinned names.
+In the file list that comes up when you commit, ctrl+a now ticks every file
+there is. Before, the only way to tick them all was to walk the list and
+press the space bar on each one.
 
-The pointer starts on it, so the picker opens on the branch you are on
-rather than on the top of the sort.
+### Ctrl+T turns the ticks off and on again
 
-The pinned branches (main, master, develop and the rest) are still pinned
-at the top of everything else. They are only pushed down by the branch you
-are actually on.
+Ctrl+t inverts the selection: the files that were ticked are unticked, and
+the files that were not are ticked. It is the way to take a file back out of
+a commit that was picked by mistake, without going through the whole list
+again to find the one that was wrong.
 
-A filter that does not match the branch you are on still hides it. The
-filter is you saying that you do not want to see it.
+Pressing it twice gives back the selection you started with.
 
-### The text panels scroll
+### Enter says yes to the clone question
 
-Page up and page down now work in the panels that show text. The bug was
-that the panels were listening for a key name that the console never
-sends, so the page down key did nothing at all.
+When the picker finds a repository address on the clipboard, it asks whether
+to clone it. Enter now says yes, and escape says no. Before, the question
+only took y or n, even though the hint on the screen said enter would
+choose.
 
-The panels that scroll are the git output (ctrl+o), the help panel (the
-question mark) and the error panel.
+The pointer on that question was already on yes, and there were no arrow
+keys to move it, so enter takes the answer that was marked.
 
-The scrolling also stops at the end of the text. Before, scrolling past the
-end left the panel empty, which looked like the picker had stopped
-working. The position is now shown at the bottom of the panel, and it says
-when you are at the end of the text.
+The question about a folder that is in the way of the clone answers the same
+way: enter removes the folder and clones again, and escape leaves the folder
+alone.
 
-### The error panel scrolls too
+### The repository root is found on Linux and macOS
 
-The error panel used to cut the error off and say how many lines were left
-out. It now scrolls, so the whole error is there to be read.
+The picker looked for the repository root with a backslash in it, which is
+the Windows separator, so on Linux and macOS it never found the root. The
+path is now joined with the separator the platform uses.
+
+This matters for anyone running the picker on a Mac or under WSL.
+
+### The parity check runs on any machine
+
+`parity_check.py` compared the Go picker against the Python one by running
+`git-picker.exe`, so it could only be run on Windows. The name of the
+binary can now be pointed somewhere else:
+
+```
+GITPICKER_GO_EXE=./git-picker python parity_check.py
+```
 
 ### Keys
 
@@ -58,6 +69,16 @@ out. It now scrolls, so the whole error is there to be read.
 | y / n | answer the push question, and the pull request question |
 | esc | leave, or close the git output |
 
+In the file list that comes up when you commit:
+
+| Key | What it does |
+| --- | --- |
+| space | tick the file the pointer is on, or untick it |
+| ctrl+a | tick every file |
+| ctrl+t | turn the ticks off and on again |
+| enter | go on to the commit message |
+| esc | go back |
+
 In the commit message box:
 
 | Key | What it does |
@@ -68,12 +89,22 @@ In the commit message box:
 | ctrl+p / ctrl+n | walk the saved messages |
 | esc | go back to the file list |
 
+On the questions about cloning:
+
+| Key | What it does |
+| --- | --- |
+| enter | yes |
+| esc | no |
+
 Escape is the way out. Escape always leaves, even while git is working.
 
 ### Install
 
 Download `git-picker.exe` and run it from inside a repository. Put it
 somewhere on your PATH if you want to start it by name.
+
+The repository also keeps `git-picker.exe` in it, so a `git pull` brings
+the newest build along with the rest of the files.
 
 ### Building it yourself
 
