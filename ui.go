@@ -78,7 +78,7 @@ const (
 	// chromeRows are the rows the picker spends on everything except the
 	// list and the instructions: the message line, the search line and the
 	// command panel. The instructions are counted separately, because they
-	// take one row or two.
+	// take one row, two or three.
 	chromeRows = 2 + previewRows
 )
 
@@ -113,11 +113,12 @@ func filesInstructionLines(width int) []string {
 
 // instruction is the hint at the bottom of the branch list.
 //
-// The keys are longer than a narrow window, so they are written on two lines
-// rather than being cut short.
+// The keys are longer than a narrow window, so they are written on three
+// lines rather than being cut short.
 var instruction = []string{
-	"type to filter, arrows/pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit,",
-	"ctrl+p push, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
+	"type to filter, arrows/pgup/pgdn, ctrl+s sort, ctrl+n new,",
+	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone,",
+	"ctrl+o output, ctrl+u update, ? help, esc exits",
 }
 
 // messageInstruction is the hint at the bottom of the message box.
@@ -129,10 +130,10 @@ var messageInstruction = []string{
 // shortInstructions are the hint in fewer words, for a window that is too
 // narrow for the whole of it.
 var shortInstructions = []string{
-	"type to filter, pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"ctrl+c commit, ctrl+p push, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
+	"type to filter, pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
+	"pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
+	"ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
+	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
 	"ctrl+o output, ctrl+u update, ? help, esc exits",
 	"esc exits",
 }
@@ -147,8 +148,8 @@ var shortMessageInstructions = []string{
 // instructionLines is the hint at the bottom of the branch list.
 //
 // The full list of keys is longer than a narrow window, so it is written on
-// two lines instead of being cut short. Only when the window is too narrow
-// for both of them are the shorter forms used.
+// three lines instead of being cut short. Only when the window is too narrow
+// for all of them are the shorter forms used.
 func instructionLines(width int) []string {
 	return fitLines(instruction, shortInstructions, width)
 }
@@ -329,6 +330,7 @@ const (
 	actionSwitch = "switch"
 	actionCommit = "commit"
 	actionPush   = "push"
+	actionPull   = "pull"
 )
 
 // model is the picker state.
@@ -514,8 +516,8 @@ func (m model) branchAt(entry match) *Branch {
 
 // listRows is how many rows the list may occupy.
 //
-// The hint at the bottom takes a row or two, depending on how wide the
-// window is, so the list gives up a row when the hint is wrapped.
+// The hint at the bottom takes a row, two or three, depending on how wide
+// the window is, so the list gives up the rows the hint needs.
 func (m *model) listRows() int {
 	rows := m.height - chromeRows - len(instructionLines(m.width))
 	if rows < 1 {
@@ -880,6 +882,8 @@ func (m *model) run(action pendingAction) (tea.Model, tea.Cmd) {
 		return m.startCommit(action.message, action.paths)
 	case actionPush:
 		return m.startPush()
+	case actionPull:
+		return m.startPull()
 	default:
 		return m.startSwitch(action.branch, action.newName)
 	}
@@ -930,6 +934,27 @@ func (m *model) startPush() (tea.Model, tea.Cmd) {
 	m.clearOutput()
 	root := m.root
 	return *m, tea.Batch(pushCmd(root), spinnerTick())
+}
+
+// startPull pulls the branch that is checked out from its upstream.
+//
+// It is the same pull the picker makes after a switch, so it goes to the
+// same place and the same message says how it went. A branch with no
+// upstream has nothing to pull, so the picker says that instead of running
+// a command that would fail.
+func (m *model) startPull() (tea.Model, tea.Cmd) {
+	if !m.hasUpstream(m.current) {
+		m.status = m.current + " has no upstream to pull from"
+		m.statusErr = true
+		return *m, nil
+	}
+	m.pulling = true
+	m.pullStarted = time.Now()
+	m.status = "pulling " + m.current + "..."
+	m.statusErr = false
+	m.clearOutput()
+	root := m.root
+	return *m, tea.Batch(pullCmd(root, m.current), spinnerTick())
 }
 
 // startClone clones a repository into the current directory.
@@ -1270,6 +1295,10 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, statusFilesCmd(m.root)
 	case "ctrl+p":
 		return m.startOrDefer(pendingAction{kind: actionPush})
+	case "ctrl+l":
+		// Ctrl+L pulls the branch that is checked out, which is what
+		// git pull does in a shell.
+		return m.startOrDefer(pendingAction{kind: actionPull})
 	case "ctrl+s":
 		m.toggleSort()
 		return m, nil
@@ -2439,8 +2468,8 @@ func (m model) viewList() string {
 
 	// The instructions.
 	//
-	// The hint is wrapped onto a second line rather than being cut short,
-	// so the list gives up a row to it.
+	// The hint is wrapped onto two or three lines rather than being cut
+	// short, so the list gives up the rows it needs.
 	hints := instructionLines(m.width)
 	for i, hint := range hints {
 		if i == len(hints)-1 {

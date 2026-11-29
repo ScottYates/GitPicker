@@ -37,6 +37,7 @@ var helpSections = []helpSection{
 			{"ctrl+n", "make a new branch"},
 			{"ctrl+c", "commit"},
 			{"ctrl+p", "push"},
+			{"ctrl+l", "pull the current branch"},
 			{"ctrl+g", "clone into this folder"},
 			{"ctrl+o", "show or hide what git said"},
 			{"ctrl+u", "update to the newest build"},

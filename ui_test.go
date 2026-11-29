@@ -44,6 +44,8 @@ func keyMsg(name string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyCtrlA}
 	case "ctrl+t":
 		return tea.KeyMsg{Type: tea.KeyCtrlT}
+	case "ctrl+l":
+		return tea.KeyMsg{Type: tea.KeyCtrlL}
 	case "ctrl+enter":
 		// Ctrl+Enter is the same byte as ctrl+j, which is the name
 		// bubbletea gives it.
@@ -464,6 +466,66 @@ func TestCtrlPStartsAPush(t *testing.T) {
 	}
 	if !m.busy {
 		t.Fatal("the picker should be busy while git works")
+	}
+}
+
+// TestCtrlLStartsAPull checks that ctrl+l pulls the branch that is checked
+// out, which is what git pull does in a shell.
+func TestCtrlLStartsAPull(t *testing.T) {
+	m := testModel("master")
+	m.branches[0].Upstream = "origin/master"
+
+	next, cmd := m.handleKey(keyMsg("ctrl+l"))
+	m = next.(model)
+
+	if cmd == nil {
+		t.Fatal("ctrl+l should have started the pull")
+	}
+	if !m.pulling {
+		t.Fatal("the picker should be pulling")
+	}
+	if m.status != "pulling master..." {
+		t.Fatalf("the status should say it is pulling, got %q", m.status)
+	}
+}
+
+// TestCtrlLOnABranchWithNoUpstreamSaysSo checks that ctrl+l on a branch
+// that has nothing to pull from says so, rather than running a command
+// that would fail and taking the picker down with it.
+func TestCtrlLOnABranchWithNoUpstreamSaysSo(t *testing.T) {
+	m := testModel("master")
+
+	next, cmd := m.handleKey(keyMsg("ctrl+l"))
+	m = next.(model)
+
+	if cmd != nil {
+		t.Fatal("ctrl+l should not have started anything")
+	}
+	if m.status != "master has no upstream to pull from" {
+		t.Fatalf("the status should say there is no upstream, got %q", m.status)
+	}
+	if m.pulling {
+		t.Fatal("the picker should not be pulling")
+	}
+}
+
+// TestCtrlLIsHeldBackWhileGitIsWorking checks that a pull that arrives
+// while git is busy waits its turn.
+func TestCtrlLIsHeldBackWhileGitIsWorking(t *testing.T) {
+	m := testModel("master")
+	m.busy = true
+
+	next, cmd := m.handleKey(keyMsg("ctrl+l"))
+	m = next.(model)
+
+	if cmd != nil {
+		t.Fatal("the pull should not have been started")
+	}
+	if m.pending == nil {
+		t.Fatal("the pull should have been held back")
+	}
+	if m.pending.kind != actionPull {
+		t.Fatalf("the wrong action was held back: %q", m.pending.kind)
 	}
 }
 

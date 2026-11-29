@@ -869,3 +869,83 @@ func TestTheClipboardPromptTakesEscapeAsNo(t *testing.T) {
 		t.Fatal("escape did not close the picker")
 	}
 }
+
+// TestCtrlLPullsTheCurrentBranch drives the real picker with ctrl+l, the
+// key that pulls the branch that is checked out.
+//
+// The byte is the form feed, which is what a terminal sends for ctrl+l.
+func TestCtrlLPullsTheCurrentBranch(t *testing.T) {
+	withHome(t)
+
+	repo, remote := makeTestRepoWithRemote(t)
+
+	// The work is done in a second clone, so that the picker has
+	// something to pull.
+	other := filepath.Join(t.TempDir(), "other")
+	runGitIn(t, t.TempDir(), "clone", "-b", "main", remote, other)
+	runGitIn(t, other, "config", "user.email", "test@test")
+	runGitIn(t, other, "config", "user.name", "test")
+	if err := os.WriteFile(filepath.Join(other, "pulled.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGitIn(t, other, "add", "pulled.txt")
+	runGitIn(t, other, "commit", "-q", "-m", "a commit to pull")
+	runGitIn(t, other, "push", "-q", "origin", "main")
+
+	// The repository is behind its upstream now.
+	before := strings.TrimSpace(runGitIn(t, repo, "log", "-1", "--format=%s"))
+	if before == "a commit to pull" {
+		t.Fatal("the repository should be behind before the pull")
+	}
+
+	output, input, results, failures := runPicker(t, repo)
+	defer input.Close()
+
+	time.Sleep(400 * time.Millisecond)
+
+	// Ctrl+L pulls.
+	if _, err := input.Write([]byte{0x0c}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The pull finishes, and what git said about it is on screen.
+	waitFor(t, "the pull to finish", func() bool {
+		return strings.Contains(output.String(), "esc closes the output")
+	})
+
+	// The commit has come down, and the file came with it.
+	after := strings.TrimSpace(runGitIn(t, repo, "log", "-1", "--format=%s"))
+	if after != "a commit to pull" {
+		t.Fatalf("the commit should have been pulled: got %q, was %q", after, before)
+	}
+	files := runGitIn(t, repo, "show", "--name-only", "--format=", "HEAD")
+	if !strings.Contains(files, "pulled.txt") {
+		t.Fatalf("the pulled file should be in the commit, got %q", files)
+	}
+
+	// Escape closes the output.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the output to be closed", func() bool {
+		return strings.Contains(output.String(), "Switch to branch")
+	})
+
+	// A pause before the second escape, so the two arrive separately.
+	// Written back to back they are read as one Alt+escape, because
+	// that is how a terminal encodes Alt with a key, and the picker
+	// rightly ignores that. Nobody presses a key that fast.
+	time.Sleep(100 * time.Millisecond)
+
+	// Escape leaves.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-results:
+	case err := <-failures:
+		t.Fatalf("the picker failed: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("escape did not close the picker")
+	}
+}

@@ -48,13 +48,40 @@ func TestTheHintWrapsOntoASecondLine(t *testing.T) {
 	m.height = 20
 
 	lines := instructionLines(m.width)
-	if len(lines) != 2 {
-		t.Fatalf("the hint should be on two lines at 80 wide: got %d", len(lines))
+	if len(lines) != 3 {
+		t.Fatalf("the hint should be on three lines at 80 wide: got %d", len(lines))
 	}
 	joined := strings.Join(lines, " ")
 	for _, want := range []string{"ctrl+o output", "ctrl+u update", "? help", "esc exits"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("the hint is missing %q: %q", want, joined)
+		}
+	}
+}
+
+// TestTheHintSaysAboutThePull checks that the hint under the branch list
+// tells the reader about ctrl+l.
+func TestTheHintSaysAboutThePull(t *testing.T) {
+	m := testModel("master", "feature/x")
+	m.width = 80
+	m.height = 20
+
+	joined := strings.Join(instructionLines(m.width), " ")
+	for _, want := range []string{"ctrl+l pull", "ctrl+p push", "ctrl+c commit"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("the hint is missing %q: %q", want, joined)
+		}
+	}
+}
+
+// TestTheHintFitsTheWindow checks that no line of the hint runs past the
+// edge of the window, at any width.
+func TestTheHintFitsTheWindow(t *testing.T) {
+	for _, width := range []int{20, 30, 40, 55, 60, 73, 80, 100, 120} {
+		for _, line := range instructionLines(width) {
+			if len(line) > width {
+				t.Fatalf("the hint is wider than the window at %d: %q", width, line)
+			}
 		}
 	}
 }
