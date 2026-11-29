@@ -1,64 +1,60 @@
-## git-picker v1.16
+## git-picker v1.17
 
-The list of keys at the bottom of the screen is two lines now, and the
-question mark is the first thing in it.
+The tests are in a folder of their own now, and the update puts the new
+build in place of the one that is running more surely than it did.
 
-### The keys on two lines
+### The tests are in a test folder
 
-```
-? for help       ctrl+s sort   ctrl+n new     ctrl+c commit  ctrl+p push
-ctrl+l pull      ctrl+g clone  ctrl+o output  ctrl+u update  esc    exits
-```
-
-The keys are still written in columns, so the keys of a column line up with
-each other and can be found by going down one rather than by reading along a
-line. What changed is that the grid is allowed to be five columns wide, so
-all ten keys fit on two rows instead of three.
-
-That needs 73 columns of screen. A window with that much room gets the two
-line hint; a narrower one falls back to the three and four line layouts, and
-a very narrow one gets the short sentence as before.
-
-### The question mark comes first
-
-The question mark is the one thing in the list that is not a hotkey. It is a
-character to type rather than a key to hold down with another one, so it is
-written as a phrase, "? for help", and it is first in the list where it can
-be read at a glance.
-
-It used to sit between ctrl+u and esc, where it looked like a key with a
-missing word next to it.
-
-### Only the keys that are held down
-
-The hint lists the hotkeys now, and nothing else. Typing to filter and
-moving the pointer with the arrow keys still work, but they are not hotkeys,
-so they are not in the list. The panel behind the question mark still has
-every key in it.
-
-### The file list and the message box
-
-The same layout is used for the hint under the file list and under the
-commit message box:
+The code is in the `gitpicker` package and the tests are in the `test`
+folder, in the `gitpicker_test` package:
 
 ```
-arrows move    space select    ctrl+a all
-ctrl+t toggle  enter continue  esc    cancel
+main.go              the program itself
+gitpicker/           the picker
+test/                the tests
 ```
 
+Go will not let a test package reach the names of the package it imports
+unless they are exported, so everything the tests use is exported now. That
+is a lot of names, but the code reads the same as it did, and the tests are
+the same tests.
+
+The program at the root is a thin one: it starts the picker and passes on
+the exit code. The build is the same as it was.
+
+### The update replaces the build that is running
+
+The update was already swapping the running build for the new one, but it
+fell over when it was done twice without the picker being started again in
+between. The build that was replaced by the first update was still there,
+under the name the old build is kept under, and Windows will not rename a
+file onto a file that is already there. So the second update failed and said
+so.
+
+The old build is now moved aside under a name that is not taken, so an
+update works every time. The builds that were replaced are cleared away when
+the picker starts, except the ones that are still running, which cannot be
+deleted and are left for the next time.
+
+### The path of the running build is kept
+
+The path of the program that is running was worked out again each time it
+was needed. After an update the program has been renamed aside, and the
+path of a running program can follow that rename, so the new build could be
+looked for under the name of the old one. The path is now worked out once,
+when the picker starts, and kept.
+
+### The binary is in bin
+
+`git-picker.cmd` looks for the binary in `bin`, and `build.ps1` puts it
+there:
+
 ```
-ctrl+enter commit  enter new line  up/down lines  ctrl+p/n history  esc back
+bin\git-picker.exe
 ```
 
-### The Python reference is gone
-
-The repository held `git_picker.py`, the Python program this was ported from,
-and `parity_check.py`, which compared the two row for row so the port could
-not quietly drift. Both are gone, along with the parity job in the build
-workflow.
-
-The Go picker is the implementation now. There is nothing to hold it to but
-its own tests, so they are the gate.
+Ctrl+U puts the newest build there in place of the one that is running, so
+the program stays where it is.
 
 ### Keys
 
@@ -110,16 +106,21 @@ Escape is the way out. Escape always leaves, even while git is working.
 
 ### Install
 
-Download `git-picker.exe` and run it from inside a repository. Put it
-somewhere on your PATH if you want to start it by name.
+Download `git-picker.exe` from the releases page and put it in `bin` in
+this folder, or run it from wherever it is. Put the folder on your PATH if
+you want to start it by name.
 
-The repository also keeps `git-picker.exe` in it, so a `git pull` brings
-the newest build along with the rest of the files.
+Ctrl+U in the picker gets the newest build and puts it in place of the one
+that is running.
 
 ### Building it yourself
 
 ```
 git clone https://github.com/ScottYates/GitPicker
 cd GitPicker
-go build -ldflags "-s -w" -o git-picker.exe .
+.\build.ps1
 ```
+
+That leaves `bin\git-picker.exe`.
+
+The tests are run with `go test ./...`.
