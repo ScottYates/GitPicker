@@ -2,7 +2,7 @@ package main
 
 // git-picker: an interactive git branch picker that switches and pulls.
 //
-// Version: v1.13
+// Version: v1.14
 //
 // Finds the repository root, lists local and remote branches in a
 // fuzzy-selectable menu, switches to the chosen branch and pulls.
@@ -15,6 +15,9 @@ package main
 // repository folder name at the top, and displays a panel with the exact
 // commands it will run. Ctrl+N asks for a name and makes a new branch from
 // the highlighted one.
+//
+// Ctrl+L pulls the branch that is checked out from its upstream, which is
+// what git pull does in a shell.
 //
 // Ctrl+C commits. The message can be more than one line, and ctrl+enter is
 // what finishes it, because enter is what adds a line.
@@ -53,7 +56,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const version = "v1.13"
+const version = "v1.14"
 
 func main() {
 	os.Exit(mainExitCode(os.Args[1:], os.Stdout, os.Stderr))

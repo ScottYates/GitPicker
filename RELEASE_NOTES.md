@@ -1,26 +1,36 @@
-## git-picker v1.13
+## git-picker v1.14
 
-The help panel now says which build is running.
+Ctrl+L pulls the branch you are on.
 
-### The version is on the help screen
+### Ctrl+L pulls
 
-Press the question mark and the version is at the right of the title of the
-panel:
+Ctrl+L pulls the branch that is checked out from its upstream, which is
+what `git pull` does in a shell. The pull runs in the background, so the
+picker stays open and the list keeps working while git works, and what git
+said about it is on screen when it is done.
+
+A branch with no upstream has nothing to pull, so the picker says that
+instead of running a command that would fail.
+
+The pull is the same one the picker makes after it switches to a branch, so
+the two behave the same way. A pull that arrives while git is already
+working waits its turn, because git will not let two commands touch the
+index at once.
+
+### The hint is on three lines now
+
+The list of keys is one longer, and it no longer fits on two lines in a
+window of eighty columns. Rather than cut the hint short, it is written on
+three:
 
 ```
-┌─ keys ─────────────────────────────────────────────────── git-picker v1.13 ─
+type to filter, arrows/pgup/pgdn, ctrl+s sort, ctrl+n new,
+ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone,
+ctrl+o output, ctrl+u update, ? help, esc exits
 ```
 
-Knowing which build is running matters when something is not behaving the
-way it should. Before, the only way to find out was to ask the shell for it,
-which means leaving the picker and coming back.
-
-The version is on the title of the panel rather than in the text, so it is
-there whatever the panel is scrolled to.
-
-When the window is too narrow for the whole of the name, the short form of
-it is used instead, and on a very narrow window the version is left out
-rather than the title running past the edge.
+The list gives up the row the extra line needs. A window too narrow for
+the whole of it gets a shorter hint, as before.
 
 ### Keys
 
@@ -33,6 +43,7 @@ rather than the title running past the edge.
 | ctrl+n | switch to the highlighted branch and make a new one from it |
 | ctrl+c | commit: pick the files, then write the message |
 | ctrl+p | push the current branch |
+| ctrl+l | pull the current branch |
 | ctrl+g | clone a repository into the current directory |
 | ctrl+o | show or hide what git last said |
 | ctrl+u | update to the newest build |
