@@ -3,8 +3,8 @@ package main
 // A port of pfzy's fzy_scorer, which is the scorer InquirerPy's fuzzy prompt
 // uses by default (match_exact defaults to False, so the default is fzy, not
 // substr). Every constant and the shape of the dynamic program come from
-// pfzy/score.py, so the Go picker filters and ranks a query exactly the way
-// the Python one does.
+// pfzy/score.py, so the Go picker filters and ranks a query the way pfzy
+// does.
 
 import (
 	"math"

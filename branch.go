@@ -1,8 +1,7 @@
 package main
 
 // The branch model: what a row shows, how rows are ordered, and the exact
-// git commands the picker will run. These mirror git_picker.py so the Go
-// picker behaves the same as the Python one.
+// git commands the picker will run.
 
 import (
 	"fmt"
@@ -318,13 +317,11 @@ func repoLabel(root string) string {
 	return name
 }
 
-// ntBase is the Go equivalent of Python's ntpath.basename, which the Python
-// picker's repo_label depends on.
+// ntBase is the last part of a path, the way a shell would name it.
 //
 // The difference that matters is the empty result for a drive root and for a
-// bare UNC share: those are exactly the cases where the Python picker falls
-// back to printing the full path, and the Go picker has to agree or the
-// header changes.
+// bare UNC share: those are exactly the cases where the folder name falls
+// back to the full path, or the header changes.
 func ntBase(path string) string {
 	rest := path
 	if len(rest) >= 2 && rest[1] == ':' {

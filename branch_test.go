@@ -2,9 +2,6 @@ package main
 
 // Tests for the branch model: ordering, the age column, the row layout and
 // the commands the picker runs.
-//
-// The expected strings come from the Python picker's own output, so the two
-// implementations are held to the same behaviour.
 
 import (
 	"reflect"

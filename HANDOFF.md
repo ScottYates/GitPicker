@@ -14,12 +14,6 @@ It is written in Go with [bubbletea](https://github.com/charmbracelet/bubbletea)
 for the terminal interface and [lipgloss](https://github.com/charmbracelet/lipgloss)
 for the drawing.
 
-The repository also holds `git_picker.py`, the Python program this was ported
-from. It is kept as the frozen reference: the Go program is the one that
-ships, and `parity_check.py` compares the two row for row so the port cannot
-quietly drift. It compares the branch list and the fuzzy ranking only, so the
-Go side is free to draw whatever it likes.
-
 ## The shape of the source
 
 | File | What is in it |
@@ -61,12 +55,9 @@ something can be cloned into.
 
 ```
 go test ./...
-python parity_check.py
 ```
 
-The Go tests cover the model, the drawing and the git commands. The parity
-check runs the Python program and the Go program over the same repositories
-and compares what they print.
+The Go tests cover the model, the drawing and the git commands.
 
 Two of the tests are worth knowing about:
 
@@ -209,9 +200,7 @@ empty, which looks like the picker has hung.
 
 **The branch you are on is at the top of the list.** `hoistCurrent` moves it
 there after the filter has run, so it leads the list whatever the sort or
-the query says. It is only there while the query matches it. The Python
-picker does not do this, so `parity_check.py` moves the expected list the
-same way before it compares.
+the query says. It is only there while the query matches it.
 
 ## Where it could go next
 
