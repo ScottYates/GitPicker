@@ -111,7 +111,7 @@ func gitOutput(stdout, stderr string) string {
 func findRepoRoot(start string) (string, bool) {
 	current := longPath(absPath(start))
 	for {
-		if pathExists(current + `\.git`) {
+		if pathExists(joinPath(current, ".git")) {
 			return current, true
 		}
 		parent := dirName(current)

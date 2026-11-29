@@ -28,3 +28,12 @@ func absPath(path string) string {
 func dirName(path string) string {
 	return filepath.Dir(path)
 }
+
+// joinPath puts a path onto another one.
+//
+// The separator is the one the platform uses, so a path built here works on
+// Windows and on Linux and macOS alike. Joining by hand with a backslash
+// only works on Windows.
+func joinPath(base string, name string) string {
+	return filepath.Join(base, name)
+}
