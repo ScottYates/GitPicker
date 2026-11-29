@@ -48,6 +48,8 @@ var helpSections = []helpSection{
 		title: "the commit",
 		keys: []helpKey{
 			{"space", "tick a file"},
+			{"ctrl+a", "tick every file"},
+			{"ctrl+t", "take the ticks off and on again"},
 			{"enter", "add a line to the message"},
 			{"ctrl+enter", "finish the message and commit"},
 			{"ctrl+p/ctrl+n", "the messages you wrote before"},

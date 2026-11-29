@@ -150,6 +150,108 @@ func TestSelectedPaths(t *testing.T) {
 	}
 }
 
+// TestCtrlASelectsEveryFile checks that ctrl+a ticks every file there is.
+func TestCtrlASelectsEveryFile(t *testing.T) {
+	m := testModel("master")
+	m.phase = phaseFiles
+	m.files = []FileStatus{{Path: "a.go"}, {Path: "b.go"}, {Path: "c.go"}}
+	m.fileSelected = map[string]bool{}
+
+	next, _ := m.handleKey(keyMsg("ctrl+a"))
+	m = next.(model)
+
+	paths := m.selectedPaths()
+	if len(paths) != 3 {
+		t.Fatalf("every file should be selected, got %v", paths)
+	}
+	for _, path := range []string{"a.go", "b.go", "c.go"} {
+		if !m.fileSelected[path] {
+			t.Fatalf("%s should be selected, got %v", path, m.fileSelected)
+		}
+	}
+}
+
+// TestCtrlATicksTheFilesThatAreAlreadyTicked checks that ctrl+a does not
+// turn a tick off.
+func TestCtrlATicksTheFilesThatAreAlreadyTicked(t *testing.T) {
+	m := testModel("master")
+	m.phase = phaseFiles
+	m.files = []FileStatus{{Path: "a.go"}, {Path: "b.go"}}
+	m.fileSelected = map[string]bool{"a.go": true}
+
+	next, _ := m.handleKey(keyMsg("ctrl+a"))
+	m = next.(model)
+
+	if !m.fileSelected["a.go"] || !m.fileSelected["b.go"] {
+		t.Fatalf("both files should be selected, got %v", m.fileSelected)
+	}
+}
+
+// TestCtrlTTakesTheSelectionOffAgain checks that ctrl+t turns the ticks
+// off and the unticks on.
+func TestCtrlTTakesTheSelectionOffAgain(t *testing.T) {
+	m := testModel("master")
+	m.phase = phaseFiles
+	m.files = []FileStatus{{Path: "a.go"}, {Path: "b.go"}, {Path: "c.go"}}
+	m.fileSelected = map[string]bool{"a.go": true, "c.go": true}
+
+	next, _ := m.handleKey(keyMsg("ctrl+t"))
+	m = next.(model)
+
+	if m.fileSelected["a.go"] || m.fileSelected["c.go"] {
+		t.Fatalf("the ticked files should be unticked, got %v", m.fileSelected)
+	}
+	if !m.fileSelected["b.go"] {
+		t.Fatalf("the unticked file should be ticked, got %v", m.fileSelected)
+	}
+}
+
+// TestCtrlTTwiceLeavesTheSelectionAsItWas checks that inverting twice gives
+// back what was there before.
+func TestCtrlTTwiceLeavesTheSelectionAsItWas(t *testing.T) {
+	m := testModel("master")
+	m.phase = phaseFiles
+	m.files = []FileStatus{{Path: "a.go"}, {Path: "b.go"}}
+	m.fileSelected = map[string]bool{"a.go": true}
+
+	next, _ := m.handleKey(keyMsg("ctrl+t"))
+	m = next.(model)
+	next, _ = m.handleKey(keyMsg("ctrl+t"))
+	m = next.(model)
+
+	if !m.fileSelected["a.go"] || m.fileSelected["b.go"] {
+		t.Fatalf("the selection should be as it was, got %v", m.fileSelected)
+	}
+}
+
+// TestTheFileListHintSaysAboutTheNewKeys checks that the hint under the
+// file list tells the reader about ctrl+a and ctrl+t.
+func TestTheFileListHintSaysAboutTheNewKeys(t *testing.T) {
+	lines := filesInstructionLines(200)
+	if len(lines) != len(filesInstruction) {
+		t.Fatalf("the hint should be the whole text: got %d lines, want %d", len(lines), len(filesInstruction))
+	}
+
+	joined := strings.Join(lines, " ")
+	for _, want := range []string{"ctrl+a all", "ctrl+t toggle", "space to select", "esc to cancel"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("the hint is missing %q: %q", want, joined)
+		}
+	}
+}
+
+// TestTheFileListHintGetsShorterInANarrowWindow checks that the hint is cut
+// short rather than run past the edge of a narrow window.
+func TestTheFileListHintGetsShorterInANarrowWindow(t *testing.T) {
+	for _, width := range []int{20, 30, 40, 55, 60, 80, 120} {
+		for _, line := range filesInstructionLines(width) {
+			if len(line) > width && width >= 20 {
+				t.Fatalf("the hint is wider than the window at %d: %q", width, line)
+			}
+		}
+	}
+}
+
 func TestEnterWithNothingSelectedIsRefused(t *testing.T) {
 	m := testModel("master")
 	m.phase = phaseFiles

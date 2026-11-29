@@ -28,7 +28,10 @@ import git_picker as gp  # noqa: E402
 from pfzy import fuzzy_match  # noqa: E402
 from pfzy.score import fzy_scorer  # noqa: E402
 
-GO_EXE = os.path.join(HERE, "git-picker.exe")
+# The Go binary to compare against. It is the Windows build by default.
+# GITPICKER_GO_EXE points the check at another build, so the check can be
+# run on a machine that is not Windows.
+GO_EXE = os.environ.get("GITPICKER_GO_EXE") or os.path.join(HERE, "git-picker.exe")
 
 # A fixed clock, so the age column is the same on both sides.
 FIXED_NOW = 1795000000

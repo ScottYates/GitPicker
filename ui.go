@@ -80,9 +80,36 @@ const (
 	// command panel. The instructions are counted separately, because they
 	// take one row or two.
 	chromeRows = 2 + previewRows
-
-	filesInstruction = "arrows to move, space to select, enter to continue, esc to cancel"
 )
+
+// filesInstruction is the hint at the bottom of the file list.
+//
+// The keys are longer than a narrow window, so they are written on two lines
+// rather than being cut short.
+var filesInstruction = []string{
+	"arrows to move, space to select, ctrl+a all, ctrl+t toggle,",
+	"enter to continue, esc to cancel",
+}
+
+// shortFilesInstructions are the hint of the file list in fewer words, for a
+// window that is too narrow for the whole of it.
+var shortFilesInstructions = []string{
+	"arrows to move, space to select, ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
+	"space to select, ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
+	"ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
+	"ctrl+a all, ctrl+t toggle, enter to continue",
+	"space to select, enter to continue",
+	"ctrl+a all, ctrl+t toggle",
+}
+
+// filesInstructionLines is the hint at the bottom of the file list.
+//
+// As in the branch list, the hint is written on two lines before it is cut
+// short, and the shorter forms are used when the window is too narrow for
+// both of them.
+func filesInstructionLines(width int) []string {
+	return fitLines(filesInstruction, shortFilesInstructions, width)
+}
 
 // instruction is the hint at the bottom of the branch list.
 //
@@ -1450,6 +1477,12 @@ func (m model) handleFilesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "pgdown":
 		m.moveFilePage(1)
 		return m, nil
+	case "ctrl+a":
+		m.selectAllFiles()
+		return m, nil
+	case "ctrl+t":
+		m.invertFileSelection()
+		return m, nil
 	}
 
 	if isSpaceKey(msg) && len(m.files) > 0 {
@@ -1718,7 +1751,7 @@ func (m model) handleClipboardKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.phase = phaseList
 		m.clipAddress = ""
 		return m, nil
-	case "y":
+	case "y", "enter":
 		address := m.clipAddress
 		m.clipAddress = ""
 		m.phase = phaseList
@@ -1749,7 +1782,7 @@ func (m model) handleRemoveKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clonePos = len([]rune(m.cloneBuf))
 		m.removeTarget = ""
 		return m, nil
-	case "y":
+	case "y", "enter":
 		target := m.removeTarget
 		m.removeTarget = ""
 		m.phase = phaseList
@@ -1919,6 +1952,38 @@ func (m model) selectedPaths() []string {
 	return paths
 }
 
+// selectAllFiles ticks every file, so the whole lot can be committed in
+// one go.
+func (m *model) selectAllFiles() {
+	if len(m.files) == 0 {
+		return
+	}
+	if m.fileSelected == nil {
+		m.fileSelected = map[string]bool{}
+	}
+	for _, file := range m.files {
+		m.fileSelected[file.Path] = true
+	}
+}
+
+// invertFileSelection turns the ticks off and the unticks on, so a file
+// that was picked by mistake can be left out of the commit.
+func (m *model) invertFileSelection() {
+	if len(m.files) == 0 {
+		return
+	}
+	if m.fileSelected == nil {
+		m.fileSelected = map[string]bool{}
+	}
+	for _, file := range m.files {
+		if m.fileSelected[file.Path] {
+			delete(m.fileSelected, file.Path)
+		} else {
+			m.fileSelected[file.Path] = true
+		}
+	}
+}
+
 // fileColumnWidth is the width of the path column, so the file names line
 // up down the list.
 func (m model) fileColumnWidth() int {
@@ -1939,8 +2004,12 @@ func (m model) fileColumnWidth() int {
 }
 
 // fileRows is how many rows the file list may occupy.
+// fileRows is the number of file rows that fit on the screen.
+//
+// The header and the count take a row each, and the hint takes one row or
+// two, so the number of rows depends on how wide the window is.
 func (m model) fileRows() int {
-	rows := m.height - 3
+	rows := m.height - 2 - len(filesInstructionLines(m.width))
 	if rows < 1 {
 		rows = 1
 	}
@@ -2146,7 +2215,7 @@ func (m model) viewClipboard() string {
 	width := m.panelWidth()
 	b.WriteString(fitWidth("git clone "+m.clipAddress, width) + "\n")
 
-	b.WriteString(styleInfo.Render("y or n, enter to choose, esc to skip"))
+	b.WriteString(styleInfo.Render("y or enter for yes, n or esc for no"))
 	return b.String()
 }
 
@@ -2165,7 +2234,7 @@ func (m model) viewRemove() string {
 	width := m.panelWidth()
 	b.WriteString(fitWidth("the folder is removed and the clone is made again", width) + "\n")
 
-	b.WriteString(styleInfo.Render("y or n, enter to choose, esc to skip"))
+	b.WriteString(styleInfo.Render("y or enter for yes, n or esc for no"))
 	return b.String()
 }
 
@@ -2421,7 +2490,14 @@ func (m model) viewFiles() string {
 		b.WriteString(prefix + m.fileLabel(file) + "\n")
 	}
 
-	b.WriteString(styleInfo.Render(filesInstruction))
+	hints := filesInstructionLines(m.width)
+	for i, hint := range hints {
+		if i == len(hints)-1 {
+			b.WriteString(styleInfo.Render(hint))
+			break
+		}
+		b.WriteString(styleInfo.Render(hint) + "\n")
+	}
 	return b.String()
 }
 

@@ -344,3 +344,157 @@ func TestClosingTheOutputGoesBackToTheList(t *testing.T) {
 		t.Fatal("the output should be cleared")
 	}
 }
+
+// TestTheClipboardPromptTakesEnterAsYes checks that enter says yes to the
+// clone that was found on the clipboard.
+//
+// The pointer on the question is on yes, and there are no arrows to move
+// it, so enter takes the answer that is marked.
+func TestEnterIsYesOnTheClipboardQuestion(t *testing.T) {
+	m := testModel("master")
+	m.root = ""
+	m.repoName = "folder"
+	m.cloneDir = t.TempDir()
+	m.phase = phaseClipboard
+	m.clipAddress = "https://github.com/owner/repo.git"
+
+	next, cmd := m.handleKey(keyMsg("enter"))
+	m = next.(model)
+
+	if cmd == nil {
+		t.Fatal("enter should have started the clone")
+	}
+	if !m.busy {
+		t.Fatal("the picker should be busy while it clones")
+	}
+	if m.status != "cloning https://github.com/owner/repo.git..." {
+		t.Fatalf("the status should say it is cloning, got %q", m.status)
+	}
+}
+
+// TestTheClipboardPromptTakesEnterAsYesTheSameWayYDoes checks that enter
+// and y do the same thing on the question about the clipboard.
+func TestEnterIsYesOnTheClipboardQuestionTheSameWayYIs(t *testing.T) {
+	newModel := func() model {
+		m := testModel("master")
+		m.root = ""
+		m.repoName = "folder"
+		m.cloneDir = t.TempDir()
+		m.phase = phaseClipboard
+		m.clipAddress = "https://github.com/owner/repo.git"
+		return m
+	}
+
+	yes, _ := newModel().handleKey(keyMsg("y"))
+	enter, _ := newModel().handleKey(keyMsg("enter"))
+
+	if yes.(model).status != enter.(model).status {
+		t.Fatalf("enter should do what y does: got %q and %q",
+			enter.(model).status, yes.(model).status)
+	}
+	if yes.(model).phase != enter.(model).phase {
+		t.Fatalf("enter should do what y does: got phase %d and %d",
+			enter.(model).phase, yes.(model).phase)
+	}
+}
+
+// TestTheClipboardPromptTakesEscapeAsNo checks that escape says no to the
+// clone that was found on the clipboard.
+func TestEscapeIsNoOnTheClipboardQuestion(t *testing.T) {
+	m := testModel("master")
+	m.root = ""
+	m.repoName = "folder"
+	m.cloneDir = t.TempDir()
+	m.phase = phaseClipboard
+	m.clipAddress = "https://github.com/owner/repo.git"
+
+	next, cmd := m.handleKey(keyMsg("esc"))
+	m = next.(model)
+
+	if cmd != nil {
+		t.Fatal("escape should not have started anything")
+	}
+	if m.phase != phaseList {
+		t.Fatalf("the picker should be back on the list, got phase %d", m.phase)
+	}
+	if m.clipAddress != "" {
+		t.Fatalf("the address should have been let go of, got %q", m.clipAddress)
+	}
+}
+
+// TestTheRemovePromptTakesEnterAsYes checks that enter says yes to the
+// question about the folder that is in the way.
+//
+// This one removes a folder, so it is checked against a real folder with
+// something in it.
+func TestEnterIsYesOnTheRemoveQuestion(t *testing.T) {
+	_, remote := makeTestRepoWithRemote(t)
+	target := t.TempDir()
+
+	folder := filepath.Join(target, repoFolder(remote))
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(folder, "marker.txt")
+	if err := os.WriteFile(marker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := testModel("master")
+	m.cloneDir = target
+	m.phase = phaseRemove
+	m.cloneAddress = remote
+	m.removeTarget = folder
+
+	next, cmd := m.handleKey(keyMsg("enter"))
+	m = next.(model)
+
+	if cmd == nil {
+		t.Fatal("enter should have started the clone")
+	}
+	done, ok := runCmd(t, cmd).(cloneDoneMsg)
+	if !ok {
+		t.Fatal("the clone should have reported back")
+	}
+	if done.err != nil {
+		t.Fatalf("the clone failed: %v", done.err)
+	}
+	if pathExists(marker) {
+		t.Fatal("the folder should have been removed")
+	}
+}
+
+// TestTheRemovePromptTakesEscapeAsNo checks that escape leaves the folder
+// that is in the way alone.
+func TestEscapeIsNoOnTheRemoveQuestion(t *testing.T) {
+	_, remote := makeTestRepoWithRemote(t)
+	target := t.TempDir()
+
+	folder := filepath.Join(target, repoFolder(remote))
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(folder, "marker.txt")
+	if err := os.WriteFile(marker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := testModel("master")
+	m.cloneDir = target
+	m.phase = phaseRemove
+	m.cloneAddress = remote
+	m.removeTarget = folder
+
+	next, cmd := m.handleKey(keyMsg("esc"))
+	m = next.(model)
+
+	if cmd != nil {
+		t.Fatal("escape should not have started anything")
+	}
+	if !pathExists(marker) {
+		t.Fatal("the folder should still be there")
+	}
+	if m.phase != phaseClone {
+		t.Fatalf("the picker should be back at the address, got phase %d", m.phase)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -363,6 +364,12 @@ func TestAnsweringYesPushesTheCommitToTheRemote(t *testing.T) {
 		return strings.Contains(output.String(), "Switch to branch")
 	})
 
+	// A pause before the second escape, so the two arrive separately.
+	// Written back to back they are read as one Alt+escape, because
+	// that is how a terminal encodes Alt with a key, and the picker
+	// rightly ignores that. Nobody presses a key that fast.
+	time.Sleep(100 * time.Millisecond)
+
 	// Escape leaves.
 	if _, err := input.Write([]byte("\x1b")); err != nil {
 		t.Fatal(err)
@@ -555,6 +562,12 @@ func TestThePickerClonesIntoTheCurrentDirectory(t *testing.T) {
 		return strings.Contains(output.String(), repoFolder(remote))
 	})
 
+	// A pause before the second escape, so the two arrive separately.
+	// Written back to back they are read as one Alt+escape, because
+	// that is how a terminal encodes Alt with a key, and the picker
+	// rightly ignores that. Nobody presses a key that fast.
+	time.Sleep(100 * time.Millisecond)
+
 	// Escape leaves.
 	if _, err := input.Write([]byte("\x1b")); err != nil {
 		t.Fatal(err)
@@ -613,6 +626,238 @@ func TestPickerCreatesABranchAndStaysOpen(t *testing.T) {
 		t.Fatalf("the repo should be on the new branch, got %q", got)
 	}
 
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-results:
+	case err := <-failures:
+		t.Fatalf("the picker failed: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("escape did not close the picker")
+	}
+}
+
+// selectedCount is the number of files that are ticked in the frame that
+// was drawn last.
+//
+// The output buffer keeps every frame that was drawn, so the last one is
+// the one that counts.
+func selectedCount(output *bytes.Buffer) int {
+	text := output.String()
+	index := strings.LastIndex(text, " selected")
+	if index < 0 {
+		return -1
+	}
+	before := text[:index]
+	start := strings.LastIndexFunc(before, func(r rune) bool {
+		return r < '0' || r > '9'
+	})
+	number, err := strconv.Atoi(before[start+1:])
+	if err != nil {
+		return -1
+	}
+	return number
+}
+
+// TestCtrlASelectsEveryFileAndCtrlTInvertsThem drives the real picker with
+// the two keys that were added to the file list.
+//
+// The bytes are the ones a terminal sends for ctrl+a and ctrl+t.
+func TestCtrlASelectsEveryFileAndCtrlTInvertsThem(t *testing.T) {
+	withHome(t)
+
+	repo := makeTestRepo(t)
+	for _, name := range []string{"one.txt", "two.txt", "three.txt"} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("hello"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	output, input, results, failures := runPicker(t, repo)
+	defer input.Close()
+
+	time.Sleep(400 * time.Millisecond)
+
+	// Ctrl+C opens the file selection.
+	if _, err := input.Write([]byte{0x03}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the file list", func() bool {
+		return strings.Contains(output.String(), "Select files to commit")
+	})
+	waitFor(t, "the files to be listed", func() bool {
+		return strings.Contains(output.String(), "three.txt")
+	})
+
+	// Ctrl+A ticks every file.
+	if _, err := input.Write([]byte{0x01}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "every file to be selected", func() bool {
+		return selectedCount(output) == 3
+	})
+
+	// Ctrl+T takes the ticks off again.
+	if _, err := input.Write([]byte{0x14}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the selection to be taken off", func() bool {
+		return selectedCount(output) == 0
+	})
+
+	// And ctrl+a ticks them all again.
+	if _, err := input.Write([]byte{0x01}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "every file to be selected again", func() bool {
+		return selectedCount(output) == 3
+	})
+
+	// Escape goes back to the branch list.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the list to come back", func() bool {
+		return strings.Contains(output.String(), "Switch to branch")
+	})
+
+	// A pause before the second escape, so the two arrive separately.
+	// Written back to back they are read as one Alt+escape, because
+	// that is how a terminal encodes Alt with a key, and the picker
+	// rightly ignores that. Nobody presses a key that fast.
+	time.Sleep(100 * time.Millisecond)
+
+	// Escape leaves.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-results:
+	case err := <-failures:
+		t.Fatalf("the picker failed: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("escape did not close the picker")
+	}
+}
+
+// TestTheClipboardPromptTakesEnterAsYes drives the real picker on the
+// question about the clone that was found on the clipboard.
+//
+// A machine without a clipboard cannot have one filled in, so the picker
+// is started with the question already on screen.
+func TestTheClipboardPromptTakesEnterAsYes(t *testing.T) {
+	withHome(t)
+
+	_, remote := makeTestRepoWithRemote(t)
+	dir := t.TempDir()
+
+	m := newModel("", "folder", "", nil, nil, nil)
+	m.cloneDir = dir
+	m.phase = phaseClipboard
+	m.clipAddress = remote
+
+	output, input, results, failures := startPicker(t, m)
+	defer input.Close()
+
+	time.Sleep(300 * time.Millisecond)
+
+	// The question is on screen.
+	waitFor(t, "the clipboard question", func() bool {
+		return strings.Contains(output.String(), "Clone ")
+	})
+
+	// Enter says yes, and the clone runs.
+	if _, err := input.Write([]byte("\r")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the clone output", func() bool {
+		return strings.Contains(output.String(), "esc closes the output")
+	})
+
+	// The folder is there, with the branches in it.
+	folder := filepath.Join(dir, repoFolder(remote))
+	if !pathExists(folder) {
+		t.Fatalf("the clone should have made %q", folder)
+	}
+	branches, err := listBranches(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(branches) == 0 {
+		t.Fatal("the clone should have the branches in it")
+	}
+
+	// Escape closes the output and brings the list back. The picker has
+	// moved into the repository it cloned, so the list is the one of that
+	// repository.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the list to come back", func() bool {
+		return strings.Contains(output.String(), repoFolder(remote))
+	})
+
+	// A pause before the second escape, so the two arrive separately.
+	// Written back to back they are read as one Alt+escape, because
+	// that is how a terminal encodes Alt with a key, and the picker
+	// rightly ignores that. Nobody presses a key that fast.
+	time.Sleep(100 * time.Millisecond)
+
+	// Escape leaves.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-results:
+	case err := <-failures:
+		t.Fatalf("the picker failed: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("escape did not close the picker")
+	}
+}
+
+// TestTheClipboardPromptTakesEscapeAsNo drives the real picker on the
+// question about the clone that was found on the clipboard, and says no.
+func TestTheClipboardPromptTakesEscapeAsNo(t *testing.T) {
+	withHome(t)
+
+	_, remote := makeTestRepoWithRemote(t)
+	dir := t.TempDir()
+
+	m := newModel("", "folder", "", nil, nil, nil)
+	m.cloneDir = dir
+	m.phase = phaseClipboard
+	m.clipAddress = remote
+
+	output, input, results, failures := startPicker(t, m)
+	defer input.Close()
+
+	time.Sleep(300 * time.Millisecond)
+
+	waitFor(t, "the clipboard question", func() bool {
+		return strings.Contains(output.String(), "Clone ")
+	})
+
+	// Escape says no, so nothing is cloned.
+	if _, err := input.Write([]byte("\x1b")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the list to come back", func() bool {
+		return strings.Contains(output.String(), "No repository here")
+	})
+
+	if pathExists(filepath.Join(dir, repoFolder(remote))) {
+		t.Fatal("nothing should have been cloned")
+	}
+
+	// A pause before the second escape, so the two arrive separately.
+	// Written back to back they are read as one Alt+escape, because
+	// that is how a terminal encodes Alt with a key, and the picker
+	// rightly ignores that. Nobody presses a key that fast.
+	time.Sleep(100 * time.Millisecond)
+
+	// Escape leaves.
 	if _, err := input.Write([]byte("\x1b")); err != nil {
 		t.Fatal(err)
 	}
