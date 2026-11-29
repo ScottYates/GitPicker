@@ -2,7 +2,7 @@ package main
 
 // git-picker: an interactive git branch picker that switches and pulls.
 //
-// Version: v1.12
+// Version: v1.13
 //
 // Finds the repository root, lists local and remote branches in a
 // fuzzy-selectable menu, switches to the chosen branch and pulls.
@@ -33,10 +33,11 @@ package main
 //
 // A spinner in the status line shows that git is working.
 //
-// The question mark opens a panel with every key there is. Ctrl+O shows or
-// hides what git last said. Ctrl+U fetches the newest build from the release
-// page and puts it in place of the one that is running, then asks whether it
-// should be started.
+// The question mark opens a panel with every key there is, and the version
+// of the build is at the right of its title. Ctrl+O shows or hides what git
+// last said. Ctrl+U fetches the newest build from the release page and puts
+// it in place of the one that is running, then asks whether it should be
+// started.
 //
 // Switching does not close the picker: the branch is switched, the list is
 // rebuilt and the picker carries on, so branches can be worked through one
@@ -52,7 +53,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const version = "v1.12"
+const version = "v1.13"
 
 func main() {
 	os.Exit(mainExitCode(os.Args[1:], os.Stdout, os.Stderr))

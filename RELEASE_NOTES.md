@@ -1,54 +1,26 @@
-## git-picker v1.12
+## git-picker v1.13
 
-Every file can be ticked at once, the ticks can be turned off again, and the
-clone question is answered with the enter key.
+The help panel now says which build is running.
 
-### Ctrl+A ticks every file
+### The version is on the help screen
 
-In the file list that comes up when you commit, ctrl+a now ticks every file
-there is. Before, the only way to tick them all was to walk the list and
-press the space bar on each one.
-
-### Ctrl+T turns the ticks off and on again
-
-Ctrl+t inverts the selection: the files that were ticked are unticked, and
-the files that were not are ticked. It is the way to take a file back out of
-a commit that was picked by mistake, without going through the whole list
-again to find the one that was wrong.
-
-Pressing it twice gives back the selection you started with.
-
-### Enter says yes to the clone question
-
-When the picker finds a repository address on the clipboard, it asks whether
-to clone it. Enter now says yes, and escape says no. Before, the question
-only took y or n, even though the hint on the screen said enter would
-choose.
-
-The pointer on that question was already on yes, and there were no arrow
-keys to move it, so enter takes the answer that was marked.
-
-The question about a folder that is in the way of the clone answers the same
-way: enter removes the folder and clones again, and escape leaves the folder
-alone.
-
-### The repository root is found on Linux and macOS
-
-The picker looked for the repository root with a backslash in it, which is
-the Windows separator, so on Linux and macOS it never found the root. The
-path is now joined with the separator the platform uses.
-
-This matters for anyone running the picker on a Mac or under WSL.
-
-### The parity check runs on any machine
-
-`parity_check.py` compared the Go picker against the Python one by running
-`git-picker.exe`, so it could only be run on Windows. The name of the
-binary can now be pointed somewhere else:
+Press the question mark and the version is at the right of the title of the
+panel:
 
 ```
-GITPICKER_GO_EXE=./git-picker python parity_check.py
+┌─ keys ─────────────────────────────────────────────────── git-picker v1.13 ─
 ```
+
+Knowing which build is running matters when something is not behaving the
+way it should. Before, the only way to find out was to ask the shell for it,
+which means leaving the picker and coming back.
+
+The version is on the title of the panel rather than in the text, so it is
+there whatever the panel is scrolled to.
+
+When the window is too narrow for the whole of the name, the short form of
+it is used instead, and on a very narrow window the version is left out
+rather than the title running past the edge.
 
 ### Keys
 
@@ -64,7 +36,7 @@ GITPICKER_GO_EXE=./git-picker python parity_check.py
 | ctrl+g | clone a repository into the current directory |
 | ctrl+o | show or hide what git last said |
 | ctrl+u | update to the newest build |
-| ? | the panel with every key in it |
+| ? | the panel with every key in it, and the version |
 | enter | switch to the highlighted branch and pull |
 | y / n | answer the push question, and the pull request question |
 | esc | leave, or close the git output |
