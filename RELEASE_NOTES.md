@@ -1,36 +1,50 @@
-## git-picker v1.14
+## git-picker v1.15
 
-Ctrl+L pulls the branch you are on.
+The list of keys at the bottom of the screen is written in columns now, so
+the keys line up and can be found without reading along a line.
 
-### Ctrl+L pulls
+### The keys line up
 
-Ctrl+L pulls the branch that is checked out from its upstream, which is
-what `git pull` does in a shell. The pull runs in the background, so the
-picker stays open and the list keeps working while git works, and what git
-said about it is on screen when it is done.
-
-A branch with no upstream has nothing to pull, so the picker says that
-instead of running a command that would fail.
-
-The pull is the same one the picker makes after it switches to a branch, so
-the two behave the same way. A pull that arrives while git is already
-working waits its turn, because git will not let two commands touch the
-index at once.
-
-### The hint is on three lines now
-
-The list of keys is one longer, and it no longer fits on two lines in a
-window of eighty columns. Rather than cut the hint short, it is written on
-three:
+Before, the hint was a sentence with the keys mixed in with what they do,
+so every key started in a different place and the eye had to hunt for the
+one it wanted. Now each column has a key column of its own, and the keys of
+a column line up with each other:
 
 ```
-type to filter, arrows/pgup/pgdn, ctrl+s sort, ctrl+n new,
-ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone,
-ctrl+o output, ctrl+u update, ? help, esc exits
+type   filter  arrows/pgup/pgdn move    ctrl+s sort  ctrl+n new
+ctrl+c commit  ctrl+p           push    ctrl+l pull  ctrl+g clone
+ctrl+o output  ctrl+u           update  ?      help  esc    exits
 ```
 
-The list gives up the row the extra line needs. A window too narrow for
-the whole of it gets a shorter hint, as before.
+The keys are still in the order they were in, filled from the left and going
+down, so the list reads the same way it always did. What has changed is that
+the descriptions of a column start at the same place as well, so the eye can
+go down a column and see the keys, or go across the descriptions.
+
+### The file list and the message box too
+
+The same layout is used for the hint under the file list and under the
+commit message box:
+
+```
+arrows move    space select    ctrl+a all
+ctrl+t toggle  enter continue  esc    cancel
+```
+
+```
+ctrl+enter commit   enter new line  up/down lines
+ctrl+p/n   history  esc   back
+```
+
+### A window that is too narrow
+
+The columns that fit the window are worked out, and the layout with the
+fewest rows is used, so the hint never takes more room at the bottom of the
+screen than it has to. A window too narrow for the columns gets the shorter
+one line hint, as before.
+
+The hint is never more than four rows, so the list of branches keeps the
+room it needs.
 
 ### Keys
 
