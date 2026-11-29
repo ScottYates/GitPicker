@@ -12,7 +12,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-"%~dp0git-picker.exe"
+"%~dp0\bin\git-picker.exe"
 set "result=%errorlevel%"
 
 popd

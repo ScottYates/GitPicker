@@ -4,3 +4,6 @@
 # The logs of the tests that are run by hand.
 console_test.log
 smoke.log
+
+git-picker.exe
+bin
