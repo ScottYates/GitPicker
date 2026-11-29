@@ -125,6 +125,69 @@ func TestTheQuestionMarkOpensTheHelp(t *testing.T) {
 	}
 }
 
+// TestTheHelpSaysWhichVersionIsRunning checks that the version of the
+// program is on the help screen.
+//
+// The build that is running is worth knowing without having to go and ask
+// the shell for it.
+func TestTheHelpSaysWhichVersionIsRunning(t *testing.T) {
+	m := testModel("master")
+	m.width = 80
+	m.height = 20
+	m.phase = phaseHelp
+
+	view := visible(m.View())
+	if !strings.Contains(view, version) {
+		t.Fatalf("the help should say the version %q: %q", version, view)
+	}
+	if !strings.Contains(view, "git-picker "+version) {
+		t.Fatalf("the help should name the program and the version: %q", view)
+	}
+}
+
+// TestTheVersionOnTheHelpFitsThePanel checks that the rule at the top of
+// the help panel holds the version without running past the edge of it.
+func TestTheVersionOnTheHelpFitsThePanel(t *testing.T) {
+	for _, width := range []int{24, 30, 40, 60, 80, 120} {
+		m := testModel("master")
+		m.width = width
+		m.height = 20
+		m.phase = phaseHelp
+
+		view := visible(m.View())
+		for _, line := range strings.Split(view, "\n") {
+			if !strings.Contains(line, cornerTop) {
+				continue
+			}
+			if visibleWidth(line) > width {
+				t.Fatalf("the rule is wider than the panel at %d: %q", width, line)
+			}
+		}
+	}
+}
+
+// TestTheVersionIsLeftOutWhenThePanelIsTooNarrow checks that a narrow
+// panel gets a plain rule rather than one that runs past the edge.
+func TestTheVersionIsLeftOutWhenThePanelIsTooNarrow(t *testing.T) {
+	m := testModel("master")
+	m.width = minPanelWidth
+	m.height = 20
+	m.phase = phaseHelp
+
+	rule := helpRule(minPanelWidth)
+	if rule == "" {
+		t.Fatal("the rule should always be drawn")
+	}
+	if visibleWidth(rule) > minPanelWidth {
+		t.Fatalf("the rule is wider than the panel: %q", rule)
+	}
+}
+
+// visibleWidth is the width of a string in visible characters.
+func visibleWidth(text string) int {
+	return len([]rune(visible(text)))
+}
+
 func TestTheHelpClosesOnEscape(t *testing.T) {
 	m := testModel("master")
 	m.width = 80

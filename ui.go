@@ -2614,6 +2614,23 @@ func panelRule(width int, title string) string {
 		styleBorder.Render(" "+strings.Repeat(horizontal, tail))
 }
 
+// panelRuleRight draws the rule at the top of a panel, with a label at the
+// right end of it.
+//
+// The label is left out when the panel is too narrow to hold it, because a
+// rule that runs past the edge of the panel looks broken. The empty string
+// is returned in that case, so the caller can fall back to a plain rule.
+func panelRuleRight(width int, title string, right string) string {
+	head := cornerTop + horizontal + " "
+	tail := " " + right + " " + horizontal
+	fill := width - displayWidth(head) - displayWidth(title) - 1 - displayWidth(tail)
+	if fill < 1 {
+		return ""
+	}
+	return styleBorder.Render(head) + styleTitle.Render(title) +
+		styleBorder.Render(" "+strings.Repeat(horizontal, fill)+tail)
+}
+
 // panelBottom draws the rule under a panel.
 func panelBottom(width int) string {
 	return styleBorder.Render(cornerBottom + strings.Repeat(horizontal, width-1))

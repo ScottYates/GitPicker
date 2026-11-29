@@ -155,7 +155,7 @@ func (m model) viewHelp() string {
 		end = len(lines)
 	}
 
-	b.WriteString(panelRule(width, "keys") + "\n")
+	b.WriteString(helpRule(width) + "\n")
 	for _, line := range lines[start:end] {
 		text := line.text
 		if line.title {
@@ -168,4 +168,19 @@ func (m model) viewHelp() string {
 	position := scrollPosition(start, len(lines), rows)
 	b.WriteString(styleInfo.Render("esc closes the help, arrows scroll (" + position + ")"))
 	return b.String()
+}
+
+// helpRule is the rule at the top of the help panel.
+//
+// The version of the program is at the right end of it, so the build that
+// is running can be seen without having to ask the shell. The panel can be
+// narrow, so the short form of the name is used when the whole of it will
+// not fit, and the version is left out when even that will not.
+func helpRule(width int) string {
+	for _, label := range []string{"git-picker " + version, version} {
+		if rule := panelRuleRight(width, "keys", label); rule != "" {
+			return rule
+		}
+	}
+	return panelRule(width, "keys")
 }
