@@ -16,26 +16,36 @@ for the drawing.
 
 ## The shape of the source
 
+The program is at the root, in `main.go`, and it is a thin one: it hands
+over to the picker and passes on the exit code. The picker itself is in the
+`gitpicker` package, so the tests can reach it through an import. The tests
+are in the `test` folder, in the `gitpicker_test` package.
+
 | File | What is in it |
 | --- | --- |
-| `main.go` | the flags, the start up, and the version |
-| `ui.go` | the model, the key handling and every view |
-| `git.go` | every git command, and the error they give |
-| `branch.go` | the branch list, and how it is labelled |
-| `fuzzy.go` | the fuzzy matching and its ranking |
-| `message.go` | the commit message as text, and where the caret is |
-| `help.go` | the panel with every key in it, and the help it shows |
-| `scroll.go` | the scrolling the text panels share, and the clamp on it |
-| `update.go` | the self update: the release page, the download, the swap |
-| `input.go` | the seam between the picker and the keyboard |
-| `input_windows.go` | the console reader, and the key map it uses |
-| `input_other.go` | the same, for the builds that let bubbletea read |
-| `codepage_windows.go` | the code page the console reads the output with |
-| `codepage_other.go` | the same, for the builds that need no code page |
-| `history.go` | the saved commit messages |
-| `clone.go`, `pullrequest.go`, `browser.go` | the other jobs the picker does |
-| `clipboard_windows.go`, `clipboard_other.go` | the clipboard, per platform |
-| `paths.go`, `longpath_windows.go`, `longpath_other.go` | where things live on disk |
+| `main.go` | the program itself, and nothing else |
+| `gitpicker/main.go` | the flags, the start up, and the version |
+| `gitpicker/ui.go` | the model, the key handling and every view |
+| `gitpicker/git.go` | every git command, and the error they give |
+| `gitpicker/branch.go` | the branch list, and how it is labelled |
+| `gitpicker/fuzzy.go` | the fuzzy matching and its ranking |
+| `gitpicker/message.go` | the commit message as text, and where the caret is |
+| `gitpicker/help.go` | the panel with every key in it, and the help it shows |
+| `gitpicker/scroll.go` | the scrolling the text panels share, and the clamp on it |
+| `gitpicker/update.go` | the self update: the release page, the download, the swap |
+| `gitpicker/input.go` | the seam between the picker and the keyboard |
+| `gitpicker/input_windows.go` | the console reader, and the key map it uses |
+| `gitpicker/input_other.go` | the same, for the builds that let bubbletea read |
+| `gitpicker/codepage_windows.go` | the code page the console reads the output with |
+| `gitpicker/codepage_other.go` | the same, for the builds that need no code page |
+| `gitpicker/history.go` | the saved commit messages |
+| `gitpicker/clone.go`, `pullrequest.go`, `browser.go` | the other jobs the picker does |
+| `gitpicker/clipboard_windows.go`, `clipboard_other.go` | the clipboard, per platform |
+| `gitpicker/paths.go`, `longpath_windows.go`, `longpath_other.go` | where things live on disk |
+
+Everything in the `gitpicker` package that the tests reach for is exported,
+because a test package can only use the names of the package it imports that
+are exported. The names that are not used by the tests are still unexported.
 
 ## Building and running it
 
@@ -43,10 +53,14 @@ for the drawing.
 .\build.ps1
 ```
 
-That leaves `git-picker.exe` in the folder: one file with no runtime to
-install, which is why it starts in tens of milliseconds. `git-picker.cmd` is
-a launcher for it, so the folder can be put on the PATH and the picker can be
-started by name.
+That leaves `bin\git-picker.exe`: one file with no runtime to install, which
+is why it starts in tens of milliseconds. `git-picker.cmd` is a launcher for
+it, so the folder can be put on the PATH and the picker can be started by
+name.
+
+The binary is not in the repository. It comes from the releases page, or
+from Ctrl+U in the picker, which puts the newest build in place of the one
+that is running.
 
 The program has to be started inside a repository, or in a folder where
 something can be cloned into.
@@ -57,31 +71,33 @@ something can be cloned into.
 go test ./...
 ```
 
-The Go tests cover the model, the drawing and the git commands.
+The Go tests cover the model, the drawing and the git commands. They are in
+the `test` folder, and they are run against the `gitpicker` package.
 
 Two of the tests are worth knowing about:
 
-- `input_console_test.go` reads the real console. It writes a key into the
-  console of whoever is running it, so it only runs when it is asked for:
+- `test/input_console_test.go` reads the real console. It writes a key into
+  the console of whoever is running it, so it only runs when it is asked for:
 
   ```
   $env:GITPICKER_CONSOLE_TEST='1'
-  go test -run TestTheConsoleReader -v .
+  go test -run TestTheConsoleReader -v ./test/
   ```
 
   It skips itself where there is no console, which is every CI runner.
 
-- `render_snapshot_test.go` prints the picker as it is drawn, so the layout
-  can be looked at:
+- `test/render_snapshot_test.go` prints the picker as it is drawn, so the
+  layout can be looked at:
 
   ```
-  go test -run TestRenderSnapshot -v
+  go test -run TestRenderSnapshot -v ./test/
   ```
 
 ## Releasing
 
 1. Put the new version in two places: the `// Version:` line at the top of
-   `main.go` and the `version` constant below it. They have to agree.
+   `gitpicker/main.go` and the `Version` constant below it. They have to
+   agree.
 2. Write `RELEASE_NOTES.md`. The release workflow uses it as the body of the
    release, so it has to describe that release and not the last one.
 3. Commit, push, tag and push the tag:
@@ -191,7 +207,7 @@ spaces instead, so that they line up with the branches below them.
 down key "pgdown", not "pgdn", and the page up key "pgup". A handler that
 matches the wrong name never fires, and a test that sends the text "pgdn"
 as runes will happily test a branch that the console never takes. The test
-helper in `ui_test.go` sends the real key types for this reason.
+helper in `test/ui_test.go` sends the real key types for this reason.
 
 **A scroll position is clamped to the text.** The position is the line at
 the top of the panel, so the last page that has anything on it starts at

@@ -1,4 +1,4 @@
-module gitpicker
+module github.com/ScottYates/GitPicker
 
 go 1.26
 
