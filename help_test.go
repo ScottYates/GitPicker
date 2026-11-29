@@ -85,25 +85,79 @@ func TestTheHintKeepsTheWholeTextUntilItHasToChange(t *testing.T) {
 // This is the whole point of the layout: a key can be found by going down
 // a column rather than by reading along a line.
 func TestTheHintLinesTheKeysUp(t *testing.T) {
-	lines := instructionLines(200)
+	const width = 200
+	lines := instructionLines(width)
+	columns := hotkeyColumnCount(branchHotkeys, width)
+	if columns < 1 {
+		t.Fatal("the hint should be laid out in columns")
+	}
 	if len(lines) < 2 {
 		t.Fatalf("the hint should be on more than one line: got %d", len(lines))
 	}
 
-	// Where each key of the first column starts.
-	starts := map[int]bool{}
-	for _, line := range lines {
-		column := strings.Index(line, "type")
-		if column < 0 {
-			column = strings.Index(line, "ctrl+")
-		}
-		if column < 0 {
-			continue
-		}
-		starts[column] = true
+	keyWidths, whatWidths := hotkeyColumnWidths(branchHotkeys, columns)
+
+	// Where the writing of each column of the grid starts.
+	starts := make([]int, columns)
+	at := 0
+	for column := range starts {
+		starts[column] = at
+		at += keyWidths[column] + 1 + whatWidths[column] + len(hotkeyGap)
 	}
-	if len(starts) != 1 {
-		t.Fatalf("the keys of the first column should line up: %v", starts)
+
+	for index, entry := range branchHotkeys {
+		row := index / columns
+		column := index % columns
+		if row >= len(lines) {
+			t.Fatalf("the hint is missing a row: %q", lines)
+		}
+		line := lines[row]
+		if len(line) < starts[column] {
+			t.Fatalf("the row %q is too short for column %d", line, column)
+		}
+
+		// The key starts the cell.
+		if !strings.HasPrefix(line[starts[column]:], entry.key) {
+			t.Fatalf("the key %q should start at %d of the row %q",
+				entry.key, starts[column], line)
+		}
+
+		// The description follows it, in its own column.
+		what := starts[column] + keyWidths[column] + 1
+		if entry.phrase {
+			what = starts[column] + displayWidth(entry.key) + 1
+		}
+		if !strings.HasPrefix(line[what:], entry.what) {
+			t.Fatalf("the description %q should follow the key %q: %q",
+				entry.what, entry.key, line)
+		}
+	}
+}
+
+// TestTheHintStartsWithTheQuestionMark checks that the phrase is the first
+// thing in the hint.
+//
+// It is the one thing in the list that is not a hotkey, so it is written
+// as a phrase rather than as a key and a description.
+func TestTheHintStartsWithTheQuestionMark(t *testing.T) {
+	lines := instructionLines(200)
+	if !strings.HasPrefix(lines[0], "? for help") {
+		t.Fatalf("the hint should start with the question mark: %q", lines[0])
+	}
+}
+
+// TestTheHintHasNoOtherPhrases checks that the phrase is the only one.
+//
+// Every other thing in the list is a key to hold down with another one.
+func TestTheHintHasNoOtherPhrases(t *testing.T) {
+	phrases := 0
+	for _, entry := range branchHotkeys {
+		if entry.phrase {
+			phrases++
+		}
+	}
+	if phrases != 1 {
+		t.Fatalf("the hint should have one phrase: got %d", phrases)
 	}
 }
 

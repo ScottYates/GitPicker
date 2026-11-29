@@ -42,6 +42,10 @@ package main
 // it in place of the one that is running, then asks whether it should be
 // started.
 //
+// The list of keys at the bottom of the screen is written in columns, so the
+// keys of a column line up with each other. The question mark is the one
+// thing in it that is not a hotkey, so it is written as a phrase.
+//
 // Switching does not close the picker: the branch is switched, the list is
 // rebuilt and the picker carries on, so branches can be worked through one
 // after another. Escape leaves.
@@ -273,10 +277,9 @@ func workingDir() string {
 
 // dumpLabels prints the branch list exactly as the picker would draw it.
 //
-// This is what the parity check compares against the Python picker, so the
-// two can be held to the same output without either needing a terminal. With
-// a query it prints the fuzzy matches in rank order instead, with the
-// branch that is checked out at the top either way.
+// It is there so the list can be looked at without a terminal. With a query
+// it prints the fuzzy matches in rank order instead, with the branch that is
+// checked out at the top either way.
 func dumpLabels(root string, now int64, query string, stdout io.Writer) error {
 	branches, err := listBranches(root)
 	if err != nil {

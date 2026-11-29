@@ -83,9 +83,15 @@ const (
 )
 
 // hotkey is a key and what it does.
+//
+// A phrase is a key and what it does written together, because it is not a
+// hotkey but a thing to type.
 type hotkey struct {
 	key  string
 	what string
+	// phrase is true when the key and the what are written together,
+	// without the key column in between them.
+	phrase bool
 }
 
 // hotkeyGap is the space between one column of keys and the next.
@@ -94,9 +100,9 @@ const hotkeyGap = "  "
 const (
 	// maxHotkeyColumns is how many columns of keys the hint may have.
 	//
-	// Past four the keys are spread too far apart to be read as a table,
+	// Past five the keys are spread too far apart to be read as a table,
 	// and the hint stops being a hint.
-	maxHotkeyColumns = 4
+	maxHotkeyColumns = 5
 
 	// maxHotkeyRows is how many rows the hint may take at the bottom of
 	// the screen.
@@ -105,39 +111,42 @@ const (
 
 // branchHotkeys are the keys of the branch list, in the order they are
 // listed.
+//
+// The question mark comes first, and is the only one of them that is not a
+// hotkey: it is a character to type rather than a key to hold down with
+// another one. Typing to filter is not a hotkey either, so it is not
+// listed.
 var branchHotkeys = []hotkey{
-	{"type", "filter"},
-	{"arrows/pgup/pgdn", "move"},
-	{"ctrl+s", "sort"},
-	{"ctrl+n", "new"},
-	{"ctrl+c", "commit"},
-	{"ctrl+p", "push"},
-	{"ctrl+l", "pull"},
-	{"ctrl+g", "clone"},
-	{"ctrl+o", "output"},
-	{"ctrl+u", "update"},
-	{"?", "help"},
-	{"esc", "exits"},
+	{"?", "for help", true},
+	{"ctrl+s", "sort", false},
+	{"ctrl+n", "new", false},
+	{"ctrl+c", "commit", false},
+	{"ctrl+p", "push", false},
+	{"ctrl+l", "pull", false},
+	{"ctrl+g", "clone", false},
+	{"ctrl+o", "output", false},
+	{"ctrl+u", "update", false},
+	{"esc", "exits", false},
 }
 
 // filesHotkeys are the keys of the file list, in the order they are listed.
 var filesHotkeys = []hotkey{
-	{"arrows", "move"},
-	{"space", "select"},
-	{"ctrl+a", "all"},
-	{"ctrl+t", "toggle"},
-	{"enter", "continue"},
-	{"esc", "cancel"},
+	{"arrows", "move", false},
+	{"space", "select", false},
+	{"ctrl+a", "all", false},
+	{"ctrl+t", "toggle", false},
+	{"enter", "continue", false},
+	{"esc", "cancel", false},
 }
 
 // messageHotkeys are the keys of the message box, in the order they are
 // listed.
 var messageHotkeys = []hotkey{
-	{"ctrl+enter", "commit"},
-	{"enter", "new line"},
-	{"up/down", "lines"},
-	{"ctrl+p/n", "history"},
-	{"esc", "back"},
+	{"ctrl+enter", "commit", false},
+	{"enter", "new line", false},
+	{"up/down", "lines", false},
+	{"ctrl+p/n", "history", false},
+	{"esc", "back", false},
 }
 
 // shortFilesInstructions are the hint of the file list in fewer words, for a
@@ -172,12 +181,31 @@ func messageInstructionLines(width int) []string {
 // listed, and every column has a key column of its own, so the keys of a
 // column line up with each other and the eye can go down one of them.
 //
-// The columns that fit the width are worked out, and the one with the fewest
-// rows is used, so the hint takes as little room at the bottom of the
-// screen as it can. There are never more than a few columns or rows, so the
-// hint stays a hint. The short forms are used when the window is too narrow
-// for the columns.
+// A phrase is written as one piece of text, because it is not a key to hold
+// down with another one. It is the first entry of the list, and it takes the
+// first cell of the grid.
+//
+// The short forms are used when the window is too narrow for the columns.
 func hotkeyLines(keys []hotkey, width int, short []string) []string {
+	if columns := hotkeyColumnCount(keys, width); columns > 0 {
+		return hotkeyRows(keys, columns)
+	}
+	for _, choice := range short {
+		if len(choice) <= width {
+			return []string{choice}
+		}
+	}
+	return []string{"esc exits"}
+}
+
+// hotkeyColumnCount is how many columns of keys the hint is laid out in, at
+// the given width.
+//
+// The columns that fit the width are worked out, and the one with the fewest
+// rows is used, so the hint takes as little room at the bottom of the screen
+// as it can. There are never more than a few columns or rows, so the hint
+// stays a hint. Zero means that the window is too narrow for the columns.
+func hotkeyColumnCount(keys []hotkey, width int) int {
 	best := -1
 	bestRows := 0
 	bestWidth := 0
@@ -192,15 +220,10 @@ func hotkeyLines(keys []hotkey, width int, short []string) []string {
 			bestWidth = used
 		}
 	}
-	if best > 0 {
-		return hotkeyRows(keys, best)
+	if best < 0 {
+		return 0
 	}
-	for _, choice := range short {
-		if len(choice) <= width {
-			return []string{choice}
-		}
-	}
-	return []string{"esc exits"}
+	return best
 }
 
 // hotkeyLayout is how many rows the keys take in the given number of
@@ -224,6 +247,9 @@ func hotkeyLayout(keys []hotkey, columns int) (int, int) {
 
 // hotkeyColumnWidths is the width of the key column and the width of the
 // description column of each column of keys.
+//
+// A phrase counts its key toward the key column and its description toward
+// the description column, so the columns are as narrow as they can be.
 func hotkeyColumnWidths(keys []hotkey, columns int) ([]int, []int) {
 	keyWidths := make([]int, columns)
 	whatWidths := make([]int, columns)
@@ -252,8 +278,7 @@ func hotkeyRows(keys []hotkey, columns int) []string {
 		row := index / columns
 		column := index % columns
 
-		cell := padCells(entry.key, keyWidths[column]) + " " +
-			padCells(entry.what, whatWidths[column])
+		cell := hotkeyCell(entry, keyWidths[column], whatWidths[column])
 		if column > 0 {
 			cell = hotkeyGap + cell
 		}
@@ -265,14 +290,27 @@ func hotkeyRows(keys []hotkey, columns int) []string {
 	return lines
 }
 
+// hotkeyCell writes one entry of the hint.
+//
+// A phrase is written as it is, because it is a thing to type rather than a
+// key to hold down with another one. It still takes the whole width of the
+// column, so the columns stay in line with each other.
+func hotkeyCell(entry hotkey, keyWidth, whatWidth int) string {
+	if entry.phrase {
+		return padCells(entry.key+" "+entry.what, keyWidth+1+whatWidth)
+	}
+	return padCells(entry.key, keyWidth) + " " + padCells(entry.what, whatWidth)
+}
+
 // shortInstructions are the hint in fewer words, for a window that is too
 // narrow for the whole of it.
 var shortInstructions = []string{
-	"type to filter, pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"pgup/pgdn, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, ? help, esc exits",
-	"ctrl+o output, ctrl+u update, ? help, esc exits",
+	"? for help, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+o output, ctrl+u update, esc exits",
 	"esc exits",
 }
 
