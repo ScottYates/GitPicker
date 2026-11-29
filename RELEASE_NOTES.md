@@ -1,27 +1,42 @@
-## git-picker v1.15
+## git-picker v1.16
 
-The list of keys at the bottom of the screen is written in columns now, so
-the keys line up and can be found without reading along a line.
+The list of keys at the bottom of the screen is two lines now, and the
+question mark is the first thing in it.
 
-### The keys line up
-
-Before, the hint was a sentence with the keys mixed in with what they do,
-so every key started in a different place and the eye had to hunt for the
-one it wanted. Now each column has a key column of its own, and the keys of
-a column line up with each other:
+### The keys on two lines
 
 ```
-type   filter  arrows/pgup/pgdn move    ctrl+s sort  ctrl+n new
-ctrl+c commit  ctrl+p           push    ctrl+l pull  ctrl+g clone
-ctrl+o output  ctrl+u           update  ?      help  esc    exits
+? for help       ctrl+s sort   ctrl+n new     ctrl+c commit  ctrl+p push
+ctrl+l pull      ctrl+g clone  ctrl+o output  ctrl+u update  esc    exits
 ```
 
-The keys are still in the order they were in, filled from the left and going
-down, so the list reads the same way it always did. What has changed is that
-the descriptions of a column start at the same place as well, so the eye can
-go down a column and see the keys, or go across the descriptions.
+The keys are still written in columns, so the keys of a column line up with
+each other and can be found by going down one rather than by reading along a
+line. What changed is that the grid is allowed to be five columns wide, so
+all ten keys fit on two rows instead of three.
 
-### The file list and the message box too
+That needs 73 columns of screen. A window with that much room gets the two
+line hint; a narrower one falls back to the three and four line layouts, and
+a very narrow one gets the short sentence as before.
+
+### The question mark comes first
+
+The question mark is the one thing in the list that is not a hotkey. It is a
+character to type rather than a key to hold down with another one, so it is
+written as a phrase, "? for help", and it is first in the list where it can
+be read at a glance.
+
+It used to sit between ctrl+u and esc, where it looked like a key with a
+missing word next to it.
+
+### Only the keys that are held down
+
+The hint lists the hotkeys now, and nothing else. Typing to filter and
+moving the pointer with the arrow keys still work, but they are not hotkeys,
+so they are not in the list. The panel behind the question mark still has
+every key in it.
+
+### The file list and the message box
 
 The same layout is used for the hint under the file list and under the
 commit message box:
@@ -32,25 +47,23 @@ ctrl+t toggle  enter continue  esc    cancel
 ```
 
 ```
-ctrl+enter commit   enter new line  up/down lines
-ctrl+p/n   history  esc   back
+ctrl+enter commit  enter new line  up/down lines  ctrl+p/n history  esc back
 ```
 
-### A window that is too narrow
+### The Python reference is gone
 
-The columns that fit the window are worked out, and the layout with the
-fewest rows is used, so the hint never takes more room at the bottom of the
-screen than it has to. A window too narrow for the columns gets the shorter
-one line hint, as before.
+The repository held `git_picker.py`, the Python program this was ported from,
+and `parity_check.py`, which compared the two row for row so the port could
+not quietly drift. Both are gone, along with the parity job in the build
+workflow.
 
-The hint is never more than four rows, so the list of branches keeps the
-room it needs.
+The Go picker is the implementation now. There is nothing to hold it to but
+its own tests, so they are the gate.
 
 ### Keys
 
 | Key | What it does |
 | --- | --- |
-| type | filter the list |
 | up / down | move the pointer |
 | pgup / pgdn | move a screenful, in the list and in the text panels |
 | ctrl+s | sort by time or by name, pinned branches first |
@@ -110,7 +123,3 @@ git clone https://github.com/ScottYates/GitPicker
 cd GitPicker
 go build -ldflags "-s -w" -o git-picker.exe .
 ```
-
-The repository also holds `git_picker.py`, the Python implementation this was
-ported from. `parity_check.py` compares the two row for row, including the
-fuzzy ranking, and it runs in CI on every push.
