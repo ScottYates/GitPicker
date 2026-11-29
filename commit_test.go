@@ -227,15 +227,13 @@ func TestCtrlTTwiceLeavesTheSelectionAsItWas(t *testing.T) {
 // TestTheFileListHintSaysAboutTheNewKeys checks that the hint under the
 // file list tells the reader about ctrl+a and ctrl+t.
 func TestTheFileListHintSaysAboutTheNewKeys(t *testing.T) {
-	lines := filesInstructionLines(200)
-	if len(lines) != len(filesInstruction) {
-		t.Fatalf("the hint should be the whole text: got %d lines, want %d", len(lines), len(filesInstruction))
-	}
-
-	joined := strings.Join(lines, " ")
-	for _, want := range []string{"ctrl+a all", "ctrl+t toggle", "space to select", "esc to cancel"} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("the hint is missing %q: %q", want, joined)
+	joined := strings.Join(filesInstructionLines(200), " ")
+	for _, entry := range filesHotkeys {
+		if !strings.Contains(joined, entry.key) {
+			t.Fatalf("the hint is missing the key %q: %q", entry.key, joined)
+		}
+		if !strings.Contains(joined, entry.what) {
+			t.Fatalf("the hint is missing what %q does: %q", entry.key, joined)
 		}
 	}
 }

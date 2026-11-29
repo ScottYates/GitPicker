@@ -42,19 +42,19 @@ func TestThePointerIsOnlyOnTheRowThatIsPicked(t *testing.T) {
 	}
 }
 
-func TestTheHintWrapsOntoASecondLine(t *testing.T) {
-	m := testModel("master", "feature/x")
-	m.width = 80
-	m.height = 20
-
-	lines := instructionLines(m.width)
-	if len(lines) != 3 {
-		t.Fatalf("the hint should be on three lines at 80 wide: got %d", len(lines))
-	}
-	joined := strings.Join(lines, " ")
-	for _, want := range []string{"ctrl+o output", "ctrl+u update", "? help", "esc exits"} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("the hint is missing %q: %q", want, joined)
+// TestTheHintSaysAboutEveryKey checks that the hint under the branch list
+// names every key and says what it does.
+//
+// The keys are written in columns, so the description of a key is not
+// necessarily next to it. They are looked for on their own.
+func TestTheHintSaysAboutEveryKey(t *testing.T) {
+	joined := strings.Join(instructionLines(200), " ")
+	for _, entry := range branchHotkeys {
+		if !strings.Contains(joined, entry.key) {
+			t.Fatalf("the hint is missing the key %q: %q", entry.key, joined)
+		}
+		if !strings.Contains(joined, entry.what) {
+			t.Fatalf("the hint is missing what %q does: %q", entry.key, joined)
 		}
 	}
 }
@@ -62,22 +62,55 @@ func TestTheHintWrapsOntoASecondLine(t *testing.T) {
 // TestTheHintSaysAboutThePull checks that the hint under the branch list
 // tells the reader about ctrl+l.
 func TestTheHintSaysAboutThePull(t *testing.T) {
-	m := testModel("master", "feature/x")
-	m.width = 80
-	m.height = 20
-
-	joined := strings.Join(instructionLines(m.width), " ")
-	for _, want := range []string{"ctrl+l pull", "ctrl+p push", "ctrl+c commit"} {
+	joined := strings.Join(instructionLines(80), " ")
+	for _, want := range []string{"ctrl+l", "pull", "ctrl+p", "push", "ctrl+c", "commit"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("the hint is missing %q: %q", want, joined)
 		}
 	}
 }
 
+// TestTheHintKeepsTheWholeTextUntilItHasToChange checks that a narrow
+// window gets the shorter forms, but only when the columns will not fit.
+func TestTheHintKeepsTheWholeTextUntilItHasToChange(t *testing.T) {
+	narrow := instructionLines(40)
+	if len(narrow) != 1 {
+		t.Fatalf("a narrow window should get a one line hint: got %d", len(narrow))
+	}
+}
+
+// TestTheHintLinesTheKeysUp checks that the keys of each column of the
+// hint start at the same place.
+//
+// This is the whole point of the layout: a key can be found by going down
+// a column rather than by reading along a line.
+func TestTheHintLinesTheKeysUp(t *testing.T) {
+	lines := instructionLines(200)
+	if len(lines) < 2 {
+		t.Fatalf("the hint should be on more than one line: got %d", len(lines))
+	}
+
+	// Where each key of the first column starts.
+	starts := map[int]bool{}
+	for _, line := range lines {
+		column := strings.Index(line, "type")
+		if column < 0 {
+			column = strings.Index(line, "ctrl+")
+		}
+		if column < 0 {
+			continue
+		}
+		starts[column] = true
+	}
+	if len(starts) != 1 {
+		t.Fatalf("the keys of the first column should line up: %v", starts)
+	}
+}
+
 // TestTheHintFitsTheWindow checks that no line of the hint runs past the
 // edge of the window, at any width.
 func TestTheHintFitsTheWindow(t *testing.T) {
-	for _, width := range []int{20, 30, 40, 55, 60, 73, 80, 100, 120} {
+	for _, width := range []int{20, 30, 40, 50, 55, 60, 65, 80, 100, 120, 200} {
 		for _, line := range instructionLines(width) {
 			if len(line) > width {
 				t.Fatalf("the hint is wider than the window at %d: %q", width, line)
@@ -85,25 +118,14 @@ func TestTheHintFitsTheWindow(t *testing.T) {
 		}
 	}
 }
-func TestTheHintKeepsTheWholeTextUntilItHasToChange(t *testing.T) {
-	wide := instructionLines(200)
-	if len(wide) != len(instruction) {
-		t.Fatalf("the hint should be the whole text: got %d lines, want %d", len(wide), len(instruction))
-	}
-	for i, line := range wide {
-		if line != instruction[i] {
-			t.Fatalf("the hint should be the whole text: got %q, want %q", line, instruction[i])
-		}
-	}
 
-	// A narrow window gets the shorter forms, but only when the whole text
-	// will not fit.
-	narrow := instructionLines(40)
-	if len(narrow) != 1 {
-		t.Fatalf("a narrow window should get a one line hint: got %d", len(narrow))
-	}
-	if narrow[0] == instruction[0] {
-		t.Fatal("a narrow window should get a shorter hint")
+// TestTheHintTakesFewRows checks that the hint does not eat the screen.
+func TestTheHintTakesFewRows(t *testing.T) {
+	for _, width := range []int{40, 60, 80, 120, 200} {
+		if rows := len(instructionLines(width)); rows > maxHotkeyRows {
+			t.Fatalf("the hint should take at most %d rows at %d wide: got %d",
+				maxHotkeyRows, width, rows)
+		}
 	}
 }
 
@@ -120,13 +142,13 @@ func TestTheViewStillFillsTheScreenWhenTheHintWraps(t *testing.T) {
 	}
 }
 
-func TestTheHintIsOnOneLineWhenThereIsRoom(t *testing.T) {
+func TestTheHintIsOnTheScreenWhenThereIsRoom(t *testing.T) {
 	m := testModel("master")
 	m.width = 200
 	m.height = 20
 
 	view := visible(m.View())
-	for _, line := range instruction {
+	for _, line := range instructionLines(m.width) {
 		if !strings.Contains(view, line) {
 			t.Fatalf("the whole hint should be on the screen: %q", view)
 		}

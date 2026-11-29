@@ -82,17 +82,66 @@ const (
 	chromeRows = 2 + previewRows
 )
 
-// filesInstruction is the hint at the bottom of the file list.
-//
-// The keys are longer than a narrow window, so they are written on two lines
-// rather than being cut short.
-var filesInstruction = []string{
-	"arrows to move, space to select, ctrl+a all, ctrl+t toggle,",
-	"enter to continue, esc to cancel",
+// hotkey is a key and what it does.
+type hotkey struct {
+	key  string
+	what string
+}
+
+// hotkeyGap is the space between one column of keys and the next.
+const hotkeyGap = "  "
+
+const (
+	// maxHotkeyColumns is how many columns of keys the hint may have.
+	//
+	// Past four the keys are spread too far apart to be read as a table,
+	// and the hint stops being a hint.
+	maxHotkeyColumns = 4
+
+	// maxHotkeyRows is how many rows the hint may take at the bottom of
+	// the screen.
+	maxHotkeyRows = 4
+)
+
+// branchHotkeys are the keys of the branch list, in the order they are
+// listed.
+var branchHotkeys = []hotkey{
+	{"type", "filter"},
+	{"arrows/pgup/pgdn", "move"},
+	{"ctrl+s", "sort"},
+	{"ctrl+n", "new"},
+	{"ctrl+c", "commit"},
+	{"ctrl+p", "push"},
+	{"ctrl+l", "pull"},
+	{"ctrl+g", "clone"},
+	{"ctrl+o", "output"},
+	{"ctrl+u", "update"},
+	{"?", "help"},
+	{"esc", "exits"},
+}
+
+// filesHotkeys are the keys of the file list, in the order they are listed.
+var filesHotkeys = []hotkey{
+	{"arrows", "move"},
+	{"space", "select"},
+	{"ctrl+a", "all"},
+	{"ctrl+t", "toggle"},
+	{"enter", "continue"},
+	{"esc", "cancel"},
+}
+
+// messageHotkeys are the keys of the message box, in the order they are
+// listed.
+var messageHotkeys = []hotkey{
+	{"ctrl+enter", "commit"},
+	{"enter", "new line"},
+	{"up/down", "lines"},
+	{"ctrl+p/n", "history"},
+	{"esc", "back"},
 }
 
 // shortFilesInstructions are the hint of the file list in fewer words, for a
-// window that is too narrow for the whole of it.
+// window that is too narrow for the columns.
 var shortFilesInstructions = []string{
 	"arrows to move, space to select, ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
 	"space to select, ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
@@ -103,28 +152,117 @@ var shortFilesInstructions = []string{
 }
 
 // filesInstructionLines is the hint at the bottom of the file list.
-//
-// As in the branch list, the hint is written on two lines before it is cut
-// short, and the shorter forms are used when the window is too narrow for
-// both of them.
 func filesInstructionLines(width int) []string {
-	return fitLines(filesInstruction, shortFilesInstructions, width)
+	return hotkeyLines(filesHotkeys, width, shortFilesInstructions)
 }
 
-// instruction is the hint at the bottom of the branch list.
+// instructionLines is the hint at the bottom of the branch list.
+func instructionLines(width int) []string {
+	return hotkeyLines(branchHotkeys, width, shortInstructions)
+}
+
+// messageInstructionLines is the hint at the bottom of the message box.
+func messageInstructionLines(width int) []string {
+	return hotkeyLines(messageHotkeys, width, shortMessageInstructions)
+}
+
+// hotkeyLines lays the keys out in as many columns as the width allows.
 //
-// The keys are longer than a narrow window, so they are written on three
-// lines rather than being cut short.
-var instruction = []string{
-	"type to filter, arrows/pgup/pgdn, ctrl+s sort, ctrl+n new,",
-	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone,",
-	"ctrl+o output, ctrl+u update, ? help, esc exits",
+// The keys are filled from the left, so they read in the order they are
+// listed, and every column has a key column of its own, so the keys of a
+// column line up with each other and the eye can go down one of them.
+//
+// The columns that fit the width are worked out, and the one with the fewest
+// rows is used, so the hint takes as little room at the bottom of the
+// screen as it can. There are never more than a few columns or rows, so the
+// hint stays a hint. The short forms are used when the window is too narrow
+// for the columns.
+func hotkeyLines(keys []hotkey, width int, short []string) []string {
+	best := -1
+	bestRows := 0
+	bestWidth := 0
+	for columns := 1; columns <= len(keys) && columns <= maxHotkeyColumns; columns++ {
+		rows, used := hotkeyLayout(keys, columns)
+		if used > width || rows > maxHotkeyRows {
+			continue
+		}
+		if best < 0 || rows < bestRows || (rows == bestRows && used < bestWidth) {
+			best = columns
+			bestRows = rows
+			bestWidth = used
+		}
+	}
+	if best > 0 {
+		return hotkeyRows(keys, best)
+	}
+	for _, choice := range short {
+		if len(choice) <= width {
+			return []string{choice}
+		}
+	}
+	return []string{"esc exits"}
 }
 
-// messageInstruction is the hint at the bottom of the message box.
-var messageInstruction = []string{
-	"ctrl+enter to commit, enter for a new line, up/down for the lines,",
-	"ctrl+p/n for the last messages, esc to go back",
+// hotkeyLayout is how many rows the keys take in the given number of
+// columns, and how wide they are.
+func hotkeyLayout(keys []hotkey, columns int) (int, int) {
+	keyWidths, whatWidths := hotkeyColumnWidths(keys, columns)
+
+	used := (columns - 1) * len(hotkeyGap)
+	for column := range keyWidths {
+		used += keyWidths[column] + 1 + whatWidths[column]
+	}
+
+	rows := 0
+	for index := range keys {
+		if row := index/columns + 1; row > rows {
+			rows = row
+		}
+	}
+	return rows, used
+}
+
+// hotkeyColumnWidths is the width of the key column and the width of the
+// description column of each column of keys.
+func hotkeyColumnWidths(keys []hotkey, columns int) ([]int, []int) {
+	keyWidths := make([]int, columns)
+	whatWidths := make([]int, columns)
+	for index, entry := range keys {
+		column := index % columns
+		if width := displayWidth(entry.key); width > keyWidths[column] {
+			keyWidths[column] = width
+		}
+		if width := displayWidth(entry.what); width > whatWidths[column] {
+			whatWidths[column] = width
+		}
+	}
+	return keyWidths, whatWidths
+}
+
+// hotkeyRows writes the keys out in the given number of columns.
+//
+// The keys are filled from the left and go down, so they read in the order
+// they are listed.
+func hotkeyRows(keys []hotkey, columns int) []string {
+	keyWidths, whatWidths := hotkeyColumnWidths(keys, columns)
+
+	rows := (len(keys) + columns - 1) / columns
+	lines := make([]string, rows)
+	for index, entry := range keys {
+		row := index / columns
+		column := index % columns
+
+		cell := padCells(entry.key, keyWidths[column]) + " " +
+			padCells(entry.what, whatWidths[column])
+		if column > 0 {
+			cell = hotkeyGap + cell
+		}
+		lines[row] += cell
+	}
+	for row, line := range lines {
+		lines[row] = strings.TrimRight(line, " ")
+	}
+	return lines
 }
 
 // shortInstructions are the hint in fewer words, for a window that is too
@@ -143,50 +281,6 @@ var shortMessageInstructions = []string{
 	"ctrl+enter to commit, enter for a new line, up/down for the lines, ctrl+p/n history, esc to go back",
 	"ctrl+enter to commit, enter for a new line, esc to go back",
 	"ctrl+enter to commit, esc to go back",
-}
-
-// instructionLines is the hint at the bottom of the branch list.
-//
-// The full list of keys is longer than a narrow window, so it is written on
-// three lines instead of being cut short. Only when the window is too narrow
-// for all of them are the shorter forms used.
-func instructionLines(width int) []string {
-	return fitLines(instruction, shortInstructions, width)
-}
-
-// messageInstructionLines is the hint at the bottom of the message box.
-//
-// The message box has more to say than the branch list does, so it has
-// shorter forms for a narrow terminal. As in the branch list, the hint is
-// written on two lines before it is cut short.
-func messageInstructionLines(width int) []string {
-	return fitLines(messageInstruction, shortMessageInstructions, width)
-}
-
-// fitLines picks the lines of a hint that fit the width.
-//
-// The full hint is used when every one of its lines fits. Otherwise the
-// shorter forms are tried, and the shortest of them that fits is used.
-func fitLines(full []string, short []string, width int) []string {
-	if width < 20 {
-		width = 20
-	}
-	fits := true
-	for _, line := range full {
-		if len(line) > width {
-			fits = false
-			break
-		}
-	}
-	if fits {
-		return full
-	}
-	for _, choice := range short {
-		if len(choice) <= width {
-			return []string{choice}
-		}
-	}
-	return []string{"esc exits"}
 }
 
 var (
