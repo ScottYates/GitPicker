@@ -322,6 +322,11 @@ var shortMessageInstructions = []string{
 	"ctrl+enter to commit, esc to go back",
 }
 
+// ExcludedColor is the colour a file that is excluded is drawn in.
+//
+// It is a constant so that the colour can be checked without a terminal.
+const ExcludedColor = "#e06c75"
+
 var (
 	stylePointer = lipgloss.NewStyle().Foreground(lipgloss.Color("#61afef"))
 	styleMatch   = lipgloss.NewStyle().Foreground(lipgloss.Color("#e5c07b")).Bold(true)
@@ -334,6 +339,9 @@ var (
 	styleError   = lipgloss.NewStyle().Foreground(lipgloss.Color("#e06c75")).Bold(true)
 	styleGood    = lipgloss.NewStyle().Foreground(lipgloss.Color("#98c379")).Bold(true)
 	styleChecked = lipgloss.NewStyle().Foreground(lipgloss.Color("#98c379")).Bold(true)
+
+	// styleExcluded is the color of a file that is out of the commit.
+	styleExcluded = lipgloss.NewStyle().Foreground(lipgloss.Color(ExcludedColor))
 
 	// styleCursor is the block drawn over the character the caret is on.
 	//
@@ -505,6 +513,13 @@ type Model struct {
 	fileCursor   int
 	fileOffset   int
 	FileWidth    int
+
+	// FileExcluded holds the files that were put in the .gitignore.
+	//
+	// They are out of the commit, so they are never ticked. They stay on
+	// the list and are drawn in red, so that it is clear they are there
+	// on purpose.
+	FileExcluded []FileStatus
 
 	// The commit message and the history behind it.
 	MessageBuf   string
@@ -780,7 +795,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusErr = false
 			return m, nil
 		}
-		m.Files = msg.files
+		m.Files = WithExcluded(msg.files, m.FileExcluded)
 		m.FileSelected = map[string]bool{}
 		m.fileCursor = 0
 		m.fileOffset = 0
@@ -1646,11 +1661,18 @@ func (m Model) handleFilesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.invertFileSelection()
 		return m, nil
 	case "ctrl+e", "ctrl+i":
-		return m.ignoreCurrentFile()
+		return m.toggleExcludeFile()
 	}
 
 	if isSpaceKey(msg) && len(m.Files) > 0 {
 		path := m.Files[m.fileCursor].Path
+		if _, excluded := m.excludedFile(path); excluded {
+			// An excluded file is not going in the commit, so it
+			// cannot be ticked. Ctrl+E brings it back.
+			m.Status = path + " is excluded: ctrl+e brings it back"
+			m.StatusErr = false
+			return m, nil
+		}
 		if m.FileSelected[path] {
 			delete(m.FileSelected, path)
 		} else {
@@ -1661,46 +1683,94 @@ func (m Model) handleFilesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// ignoreCurrentFile puts the file the pointer is on into the .gitignore of
-// the repository.
+// toggleExcludeFile puts the file the pointer is on into the .gitignore of
+// the repository, or takes it out again.
 //
-// The file is not going in the commit, so it is unticked. It comes off the
-// list as well, because git does not report a file it is ignoring.
+// The file stays on the list either way. An excluded file is drawn in red
+// and is never ticked, so that it is clear it is not going in the commit.
 //
 // Ctrl+I does the same thing. A terminal sends it as the tab character, so
 // it only arrives under its own name on Windows, where the console reader
 // can tell the two apart.
-func (m Model) ignoreCurrentFile() (tea.Model, tea.Cmd) {
+func (m Model) toggleExcludeFile() (tea.Model, tea.Cmd) {
 	if len(m.Files) == 0 {
 		return m, nil
 	}
 	file := m.Files[m.fileCursor]
+	path := file.Path
 
-	if err := AddToGitignore(m.Root, file.Path); err != nil {
-		m.Status = "could not ignore it: " + firstLine(err.Error())
-		m.StatusErr = true
+	if _, excluded := m.excludedFile(path); excluded {
+		// Bring it back into the commit.
+		if err := RemoveFromGitignore(m.Root, path); err != nil {
+			m.Status = "could not bring it back: " + firstLine(err.Error())
+			m.StatusErr = true
+			return m, nil
+		}
+		m.FileExcluded = removeFile(m.FileExcluded, path)
+		delete(m.FileSelected, path)
+		m.Status = path + " is back in the commit"
+		m.StatusErr = false
 		return m, nil
 	}
 
-	delete(m.FileSelected, file.Path)
-	m.Files = append(m.Files[:m.fileCursor], m.Files[m.fileCursor+1:]...)
-	if m.fileCursor >= len(m.Files) {
-		m.fileCursor = len(m.Files) - 1
+	if err := AddToGitignore(m.Root, path); err != nil {
+		m.Status = "could not exclude it: " + firstLine(err.Error())
+		m.StatusErr = true
+		return m, nil
 	}
-	if m.fileCursor < 0 {
-		m.fileCursor = 0
-	}
-	m.FileWidth = m.FileColumnWidth()
-
+	m.FileExcluded = append(m.FileExcluded, file)
+	delete(m.FileSelected, path)
 	if file.Code == "??" {
-		m.Status = file.Path + " is now ignored"
+		m.Status = path + " is now excluded"
 	} else {
 		// Git only ignores the files it is not tracking, so a file that
 		// is in the repository stays in it.
-		m.Status = file.Path + " is tracked: it stays in git"
+		m.Status = path + " is tracked: it stays in git"
 	}
 	m.StatusErr = false
 	return m, nil
+}
+
+// excludedFile tells whether the path has been set aside.
+func (m Model) excludedFile(path string) (FileStatus, bool) {
+	for _, file := range m.FileExcluded {
+		if file.Path == path {
+			return file, true
+		}
+	}
+	return FileStatus{}, false
+}
+
+// removeFile takes a path out of a list of files.
+func removeFile(files []FileStatus, path string) []FileStatus {
+	kept := files[:0]
+	for _, file := range files {
+		if file.Path != path {
+			kept = append(kept, file)
+		}
+	}
+	return kept
+}
+
+// WithExcluded puts the files that were set aside back on the list.
+//
+// Git does not report a file it is ignoring, so a file that was excluded
+// is not in the list git gave. It is put back, so that it can be seen and
+// brought back with ctrl+e.
+func WithExcluded(files, excluded []FileStatus) []FileStatus {
+	if len(excluded) == 0 {
+		return files
+	}
+	known := make(map[string]bool, len(files))
+	for _, file := range files {
+		known[file.Path] = true
+	}
+	for _, file := range excluded {
+		if !known[file.Path] {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 // handleMessageKey acts on a key press while the commit message is being
@@ -2151,6 +2221,9 @@ func (m Model) OutputLines(width int) []string {
 func (m Model) SelectedPaths() []string {
 	var paths []string
 	for _, file := range m.Files {
+		if _, excluded := m.excludedFile(file.Path); excluded {
+			continue
+		}
 		if m.FileSelected[file.Path] {
 			paths = append(paths, file.Path)
 		}
@@ -2168,6 +2241,10 @@ func (m *Model) selectAllFiles() {
 		m.FileSelected = map[string]bool{}
 	}
 	for _, file := range m.Files {
+		if _, excluded := m.excludedFile(file.Path); excluded {
+			// An excluded file is not going in the commit.
+			continue
+		}
 		m.FileSelected[file.Path] = true
 	}
 }
@@ -2182,6 +2259,10 @@ func (m *Model) invertFileSelection() {
 		m.FileSelected = map[string]bool{}
 	}
 	for _, file := range m.Files {
+		if _, excluded := m.excludedFile(file.Path); excluded {
+			// An excluded file is not going in the commit.
+			continue
+		}
 		if m.FileSelected[file.Path] {
 			delete(m.FileSelected, file.Path)
 		} else {
@@ -2709,6 +2790,11 @@ func (m Model) viewFiles() string {
 
 // fileLabel renders one row of the file list.
 func (m Model) fileLabel(file FileStatus) string {
+	if _, excluded := m.excludedFile(file.Path); excluded {
+		// An excluded file is drawn in red, so that it stands out from
+		// the ones going in the commit.
+		return styleExcluded.Render("[-] " + file.Code + " " + padToWidth(file.Path, m.FileWidth))
+	}
 	mark := "[ ]"
 	if m.FileSelected[file.Path] {
 		mark = styleChecked.Render("[x]")

@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/ScottYates/GitPicker/gitpicker"
 )
@@ -152,9 +154,10 @@ func TestSelectedPaths(t *testing.T) {
 	}
 }
 
-// TestCtrlEIgnoresTheFile checks that ctrl+e puts the file the pointer is
-// on into the .gitignore, and takes it out of the commit.
-func TestCtrlEIgnoresTheFile(t *testing.T) {
+// TestCtrlEExcludesTheFile checks that ctrl+e puts the file the pointer is
+// on into the .gitignore and takes it out of the commit, and that the file
+// stays on the list.
+func TestCtrlEExcludesTheFile(t *testing.T) {
 	dir := t.TempDir()
 	m := testModel("master")
 	m.Root = dir
@@ -176,16 +179,148 @@ func TestCtrlEIgnoresTheFile(t *testing.T) {
 		t.Fatalf("the .gitignore holds %q", string(data))
 	}
 
-	// It is not going in the commit, and git will not report it any
-	// more, so it comes off the list.
+	// It is not going in the commit, so it is not ticked.
 	if m.FileSelected["src/brand_new.go"] {
-		t.Fatal("the ignored file should not be ticked")
+		t.Fatal("the excluded file should not be ticked")
 	}
-	if len(m.Files) != 1 || m.Files[0].Path != "src/ui.go" {
-		t.Fatalf("the ignored file should be off the list, got %v", m.Files)
+
+	// It stays on the list, so that it can be seen and brought back.
+	if len(m.Files) != 2 {
+		t.Fatalf("both files should still be on the list, got %v", m.Files)
 	}
-	if !strings.Contains(m.Status, "ignored") {
+	if len(m.FileExcluded) != 1 || m.FileExcluded[0].Path != "src/brand_new.go" {
+		t.Fatalf("the file should be excluded, got %v", m.FileExcluded)
+	}
+	if !strings.Contains(m.Status, "excluded") {
 		t.Fatalf("the status should say what happened: %q", m.Status)
+	}
+}
+
+// TestCtrlEBringsTheFileBack checks that ctrl+e on a file that is already
+// excluded takes it out of the .gitignore again, so that it can go in the
+// commit.
+func TestCtrlEBringsTheFileBack(t *testing.T) {
+	dir := t.TempDir()
+	m := testModel("master")
+	m.Root = dir
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{{Code: "??", Path: "src/brand_new.go"}}
+
+	next, _ := m.HandleKey(keyMsg("ctrl+e"))
+	m = next.(gitpicker.Model)
+
+	next, _ = m.HandleKey(keyMsg("ctrl+e"))
+	m = next.(gitpicker.Model)
+
+	if _, err := os.Stat(filepath.Join(dir, ".gitignore")); !os.IsNotExist(err) {
+		t.Fatal("the .gitignore should have gone, as it has nothing left in it")
+	}
+	if len(m.FileExcluded) != 0 {
+		t.Fatalf("the file should not be excluded any more, got %v", m.FileExcluded)
+	}
+	if !strings.Contains(m.Status, "back") {
+		t.Fatalf("the status should say what happened: %q", m.Status)
+	}
+}
+
+// TestCtrlALeavesTheExcludedFilesAlone checks that ctrl+a does not tick a
+// file that is excluded, because a file git is ignoring cannot be put in a
+// commit.
+func TestCtrlALeavesTheExcludedFilesAlone(t *testing.T) {
+	m := testModel("master")
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{{Path: "a.go"}, {Path: "b.go"}}
+	m.FileSelected = map[string]bool{}
+	m.FileExcluded = []gitpicker.FileStatus{{Path: "a.go"}}
+
+	next, _ := m.HandleKey(keyMsg("ctrl+a"))
+	m = next.(gitpicker.Model)
+
+	if m.FileSelected["a.go"] {
+		t.Fatal("the excluded file should not be ticked")
+	}
+	if !m.FileSelected["b.go"] {
+		t.Fatalf("the other file should be ticked, got %v", m.FileSelected)
+	}
+	paths := m.SelectedPaths()
+	if len(paths) != 1 || paths[0] != "b.go" {
+		t.Fatalf("only the other file should go in the commit, got %v", paths)
+	}
+}
+
+// TestSpaceDoesNotTickAnExcludedFile checks that a file that is excluded
+// cannot be ticked, and that the picker says why.
+func TestSpaceDoesNotTickAnExcludedFile(t *testing.T) {
+	m := testModel("master")
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{{Path: "a.go"}}
+	m.FileExcluded = []gitpicker.FileStatus{{Path: "a.go"}}
+
+	next, _ := m.HandleKey(keyMsg(" "))
+	m = next.(gitpicker.Model)
+
+	if m.FileSelected["a.go"] {
+		t.Fatal("the excluded file should not be ticked")
+	}
+	if !strings.Contains(m.Status, "excluded") {
+		t.Fatalf("the status should say why: %q", m.Status)
+	}
+}
+
+// TestTheExcludedRowIsInRed checks that a file that is excluded is drawn in
+// red, so that it is clear at a glance that it is not going in the commit.
+//
+// The colour is turned on for the test, because a terminal that has no
+// colour cannot show it, and the test would pass either way.
+func TestTheExcludedRowIsInRed(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(old)
+
+	m := testModel("master")
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{{Code: "??", Path: "a.go"}}
+	m.FileExcluded = []gitpicker.FileStatus{{Code: "??", Path: "a.go"}}
+	m.FileWidth = m.FileColumnWidth()
+
+	view := m.View()
+
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color(gitpicker.ExcludedColor))
+	if !strings.Contains(view, red.Render("[-] ?? a.go")) {
+		t.Fatalf("the excluded file should be drawn in red:\n%q", view)
+	}
+	if !strings.Contains(visible(view), "[-] ?? a.go") {
+		t.Fatalf("the excluded file should be marked:\n%s", visible(view))
+	}
+}
+
+// TestAnExcludedFileComesBackWithTheList checks that a file that was
+// excluded is still on the list when it is loaded again, because git does
+// not report a file it is ignoring.
+func TestAnExcludedFileComesBackWithTheList(t *testing.T) {
+	files := []gitpicker.FileStatus{{Code: "??", Path: "b.go"}}
+	excluded := []gitpicker.FileStatus{{Code: "??", Path: "a.go"}}
+
+	got := gitpicker.WithExcluded(files, excluded)
+
+	if len(got) != 2 {
+		t.Fatalf("both files should be on the list, got %v", got)
+	}
+	if got[1].Path != "a.go" {
+		t.Fatalf("the excluded file should be on the list, got %v", got)
+	}
+}
+
+// TestWithExcludedDoesNotRepeatAFile checks that a file git still reports
+// is not put on the list twice.
+func TestWithExcludedDoesNotRepeatAFile(t *testing.T) {
+	files := []gitpicker.FileStatus{{Code: " M", Path: "a.go"}}
+	excluded := []gitpicker.FileStatus{{Code: " M", Path: "a.go"}}
+
+	got := gitpicker.WithExcluded(files, excluded)
+
+	if len(got) != 1 {
+		t.Fatalf("the file should be on the list once, got %v", got)
 	}
 }
 

@@ -46,6 +46,51 @@ func AddToGitignore(root, path string) error {
 	return os.WriteFile(name, []byte(b.String()), 0o644)
 }
 
+// RemoveFromGitignore takes a path out of the .gitignore of the repository.
+//
+// Only the lines that name the path are taken away. Everything else stays
+// as it is, comments and blank lines included.
+//
+// A file that is left with nothing in it is removed, because a repository
+// without a .gitignore is the same as one with an empty one.
+func RemoveFromGitignore(root, path string) error {
+	name := filepath.Join(root, GitignoreName)
+
+	existing, err := os.ReadFile(name)
+	if err != nil {
+		if os.IsNotExist(err) {
+			// There is nothing to take out.
+			return nil
+		}
+		return err
+	}
+	text := string(existing)
+
+	lines := strings.Split(text, "\n")
+	kept := make([]string, 0, len(lines))
+	found := false
+	for _, line := range lines {
+		if strings.TrimSpace(line) == path {
+			found = true
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if !found {
+		return nil
+	}
+
+	out := strings.Join(kept, "\n")
+	if strings.TrimSpace(out) == "" {
+		// Nothing left to say, so the file goes.
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return os.WriteFile(name, []byte(out), 0o644)
+}
+
 // ignoredAlready reports whether the path is in the text already.
 //
 // The lines are compared as they are, with the spaces taken off, because

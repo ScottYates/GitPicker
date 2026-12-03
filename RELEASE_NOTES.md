@@ -1,9 +1,9 @@
-## git-picker v1.18
+## git-picker v1.19
 
-The file list has a key that puts the file the pointer is on in the
-.gitignore, so it is not committed.
+The key that puts a file in the .gitignore is a toggle now, and the files
+that are excluded are shown in red.
 
-### Ctrl+E ignores the file
+### Ctrl+E excludes a file, and brings it back
 
 In the commit file list, ctrl+e puts the file the pointer is on in the
 .gitignore of the repository:
@@ -12,12 +12,27 @@ In the commit file list, ctrl+e puts the file the pointer is on in the
 src/brand_new.go
 ```
 
-The file is unticked, so it is not in the commit, and it comes off the
-list, because git does not report a file it is ignoring.
+The file stays on the list and is drawn in red, with a `[-]` where the
+tick would be, so that it is clear it is not going in the commit. It is
+never ticked, not by ctrl+a and not by ctrl+t, because a file git is
+ignoring cannot be put in a commit.
 
-The .gitignore is made if it is not there, and the path is not written
-twice if it is in there already. A comment is left alone, and the last
-line is ended before the new one starts.
+Pressing ctrl+e on it again takes it out of the .gitignore, and the file
+goes back to being an ordinary one:
+
+```
+src/brand_new.go
+```
+
+The line naming the path is taken out and nothing else is touched. A
+comment is left alone, and a .gitignore with nothing left in it is removed,
+because a repository without one is the same as one with an empty one.
+
+### A file that is excluded comes back with the list
+
+Git does not report a file it is ignoring, so a file that was excluded is
+not in the list git gives. It is put back on the list, so that it can be
+seen and brought back with ctrl+e.
 
 ### A file git is tracking is not ignored
 
@@ -62,7 +77,7 @@ In the file list that comes up when you commit:
 | space | tick the file the pointer is on, or untick it |
 | ctrl+a | tick every file |
 | ctrl+t | turn the ticks off and on again |
-| ctrl+e | add the file to .gitignore, and leave it out of the commit |
+| ctrl+e | exclude the file, or bring it back |
 | enter | go on to the commit message |
 | esc | go back |
 
@@ -92,4 +107,3 @@ this folder, or run it from wherever it is. Put the folder on your PATH if
 you want to start it by name.
 
 Ctrl+U in the picker gets the newest build and puts it in place of the one
-that is running.

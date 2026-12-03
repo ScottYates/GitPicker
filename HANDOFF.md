@@ -209,6 +209,12 @@ matches the wrong name never fires, and a test that sends the text "pgdn"
 as runes will happily test a branch that the console never takes. The test
 helper in `test/ui_test.go` sends the real key types for this reason.
 
+**Git does not report a file it is ignoring.** A file that was put in the
+.gitignore is gone from the list git gives, so the excluded files are put
+back on the list by hand in `WithExcluded`. Without that they would vanish
+the moment the list was loaded again, and there would be no way to take them
+out of the .gitignore from the picker.
+
 **A scroll position is clamped to the text.** The position is the line at
 the top of the panel, so the last page that has anything on it starts at
 `total-rows`. Without the clamp, scrolling past the end leaves the panel
