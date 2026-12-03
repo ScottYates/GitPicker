@@ -152,6 +152,99 @@ func TestSelectedPaths(t *testing.T) {
 	}
 }
 
+// TestCtrlEIgnoresTheFile checks that ctrl+e puts the file the pointer is
+// on into the .gitignore, and takes it out of the commit.
+func TestCtrlEIgnoresTheFile(t *testing.T) {
+	dir := t.TempDir()
+	m := testModel("master")
+	m.Root = dir
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{
+		{Code: "??", Path: "src/brand_new.go"},
+		{Code: " M", Path: "src/ui.go"},
+	}
+	m.FileSelected = map[string]bool{"src/brand_new.go": true}
+
+	next, _ := m.HandleKey(keyMsg("ctrl+e"))
+	m = next.(gitpicker.Model)
+
+	data, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	if err != nil {
+		t.Fatalf("the .gitignore should have been written: %v", err)
+	}
+	if strings.TrimSpace(string(data)) != "src/brand_new.go" {
+		t.Fatalf("the .gitignore holds %q", string(data))
+	}
+
+	// It is not going in the commit, and git will not report it any
+	// more, so it comes off the list.
+	if m.FileSelected["src/brand_new.go"] {
+		t.Fatal("the ignored file should not be ticked")
+	}
+	if len(m.Files) != 1 || m.Files[0].Path != "src/ui.go" {
+		t.Fatalf("the ignored file should be off the list, got %v", m.Files)
+	}
+	if !strings.Contains(m.Status, "ignored") {
+		t.Fatalf("the status should say what happened: %q", m.Status)
+	}
+}
+
+// TestCtrlEOnATrackedFileSaysSo checks that a file git is tracking is not
+// described as ignored, because .gitignore does not apply to it.
+func TestCtrlEOnATrackedFileSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	m := testModel("master")
+	m.Root = dir
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{{Code: " M", Path: "src/ui.go"}}
+	m.FileSelected = map[string]bool{"src/ui.go": true}
+
+	next, _ := m.HandleKey(keyMsg("ctrl+e"))
+	m = next.(gitpicker.Model)
+
+	if !strings.Contains(m.Status, "tracked") {
+		t.Fatalf("the status should say it is tracked: %q", m.Status)
+	}
+	if m.FileSelected["src/ui.go"] {
+		t.Fatal("the file should not be ticked")
+	}
+}
+
+// TestCtrlEWithNothingThereIsSafe checks that the key does nothing when
+// there are no files to ignore.
+func TestCtrlEWithNothingThereIsSafe(t *testing.T) {
+	m := testModel("master")
+	m.Phase = gitpicker.PhaseFiles
+
+	next, _ := m.HandleKey(keyMsg("ctrl+e"))
+	m = next.(gitpicker.Model)
+
+	if len(m.Files) != 0 {
+		t.Fatalf("there should be no files, got %v", m.Files)
+	}
+}
+
+// TestCtrlELeavesTheOtherTicksAlone checks that ignoring one file does not
+// take the ticks off the others.
+func TestCtrlELeavesTheOtherTicksAlone(t *testing.T) {
+	dir := t.TempDir()
+	m := testModel("master")
+	m.Root = dir
+	m.Phase = gitpicker.PhaseFiles
+	m.Files = []gitpicker.FileStatus{
+		{Code: "??", Path: "a.go"},
+		{Code: "??", Path: "b.go"},
+	}
+	m.FileSelected = map[string]bool{"a.go": true, "b.go": true}
+
+	next, _ := m.HandleKey(keyMsg("ctrl+e"))
+	m = next.(gitpicker.Model)
+
+	if !m.FileSelected["b.go"] {
+		t.Fatalf("the other file should still be ticked, got %v", m.FileSelected)
+	}
+}
+
 // TestCtrlASelectsEveryFile checks that ctrl+a ticks every file there is.
 func TestCtrlASelectsEveryFile(t *testing.T) {
 	m := testModel("master")

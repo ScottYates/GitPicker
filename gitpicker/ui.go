@@ -135,6 +135,7 @@ var FilesHotkeys = []hotkey{
 	{"space", "select", false},
 	{"ctrl+a", "all", false},
 	{"ctrl+t", "toggle", false},
+	{"ctrl+e", "exclude", false},
 	{"enter", "continue", false},
 	{"esc", "cancel", false},
 }
@@ -152,9 +153,9 @@ var messageHotkeys = []hotkey{
 // shortFilesInstructions are the hint of the file list in fewer words, for a
 // window that is too narrow for the columns.
 var shortFilesInstructions = []string{
-	"arrows to move, space to select, ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
-	"space to select, ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
-	"ctrl+a all, ctrl+t toggle, enter to continue, esc to cancel",
+	"arrows to move, space to select, ctrl+a all, ctrl+t toggle, ctrl+e exclude, enter to continue, esc to cancel",
+	"space to select, ctrl+a all, ctrl+t toggle, ctrl+e exclude, enter to continue, esc to cancel",
+	"ctrl+a all, ctrl+t toggle, ctrl+e exclude, enter to continue, esc to cancel",
 	"ctrl+a all, ctrl+t toggle, enter to continue",
 	"space to select, enter to continue",
 	"ctrl+a all, ctrl+t toggle",
@@ -1644,6 +1645,8 @@ func (m Model) handleFilesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+t":
 		m.invertFileSelection()
 		return m, nil
+	case "ctrl+e", "ctrl+i":
+		return m.ignoreCurrentFile()
 	}
 
 	if isSpaceKey(msg) && len(m.Files) > 0 {
@@ -1655,6 +1658,48 @@ func (m Model) handleFilesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	return m, nil
+}
+
+// ignoreCurrentFile puts the file the pointer is on into the .gitignore of
+// the repository.
+//
+// The file is not going in the commit, so it is unticked. It comes off the
+// list as well, because git does not report a file it is ignoring.
+//
+// Ctrl+I does the same thing. A terminal sends it as the tab character, so
+// it only arrives under its own name on Windows, where the console reader
+// can tell the two apart.
+func (m Model) ignoreCurrentFile() (tea.Model, tea.Cmd) {
+	if len(m.Files) == 0 {
+		return m, nil
+	}
+	file := m.Files[m.fileCursor]
+
+	if err := AddToGitignore(m.Root, file.Path); err != nil {
+		m.Status = "could not ignore it: " + firstLine(err.Error())
+		m.StatusErr = true
+		return m, nil
+	}
+
+	delete(m.FileSelected, file.Path)
+	m.Files = append(m.Files[:m.fileCursor], m.Files[m.fileCursor+1:]...)
+	if m.fileCursor >= len(m.Files) {
+		m.fileCursor = len(m.Files) - 1
+	}
+	if m.fileCursor < 0 {
+		m.fileCursor = 0
+	}
+	m.FileWidth = m.FileColumnWidth()
+
+	if file.Code == "??" {
+		m.Status = file.Path + " is now ignored"
+	} else {
+		// Git only ignores the files it is not tracking, so a file that
+		// is in the repository stays in it.
+		m.Status = file.Path + " is tracked: it stays in git"
+	}
+	m.StatusErr = false
 	return m, nil
 }
 

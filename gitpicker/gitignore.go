@@ -1,0 +1,64 @@
+package gitpicker
+
+// Putting a file in the .gitignore of the repository.
+//
+// The .gitignore lives in the root of the repository, and the patterns in
+// it are read from there. The paths git reports are from the root of the
+// repository too, so a path can be written as it is.
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// GitignoreName is the name of the file that says what git should leave
+// alone.
+const GitignoreName = ".gitignore"
+
+// AddToGitignore puts a path in the .gitignore of the repository.
+//
+// The path is written as it is, because that is how git reports it and how
+// a person would write it.
+//
+// A path that is in the file already is left alone, so the file does not
+// fill up with the same line over and over.
+func AddToGitignore(root, path string) error {
+	name := filepath.Join(root, GitignoreName)
+
+	existing, err := os.ReadFile(name)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	text := string(existing)
+	if ignoredAlready(text, path) {
+		return nil
+	}
+
+	var b strings.Builder
+	b.WriteString(text)
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		// The last line has to end before another one can start.
+		b.WriteString("\n")
+	}
+	b.WriteString(path + "\n")
+
+	return os.WriteFile(name, []byte(b.String()), 0o644)
+}
+
+// ignoredAlready reports whether the path is in the text already.
+//
+// The lines are compared as they are, with the spaces taken off, because
+// that is how git reads them. A comment is not a pattern.
+func ignoredAlready(text, path string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if line == path {
+			return true
+		}
+	}
+	return false
+}

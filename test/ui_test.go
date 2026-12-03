@@ -46,6 +46,10 @@ func keyMsg(name string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyCtrlA}
 	case "ctrl+t":
 		return tea.KeyMsg{Type: tea.KeyCtrlT}
+	case "ctrl+e":
+		return tea.KeyMsg{Type: tea.KeyCtrlE}
+	case "ctrl+i":
+		return tea.KeyMsg{Type: tea.KeyCtrlI}
 	case "ctrl+l":
 		return tea.KeyMsg{Type: tea.KeyCtrlL}
 	case "ctrl+enter":

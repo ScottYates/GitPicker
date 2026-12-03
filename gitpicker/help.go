@@ -51,6 +51,7 @@ var helpSections = []helpSection{
 			{"space", "tick a file"},
 			{"ctrl+a", "tick every file"},
 			{"ctrl+t", "take the ticks off and on again"},
+			{"ctrl+e", "add the file to .gitignore"},
 			{"enter", "add a line to the message"},
 			{"ctrl+enter", "finish the message and commit"},
 			{"ctrl+p/ctrl+n", "the messages you wrote before"},

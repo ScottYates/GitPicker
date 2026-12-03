@@ -24,7 +24,8 @@ package gitpicker
 //
 // In the file list ctrl+a ticks every file and ctrl+t turns the ticks off
 // and on again, so a file that was picked by mistake can be left out of the
-// commit.
+// commit. Ctrl+E puts the file the pointer is on in the .gitignore, so it
+// is not committed at all.
 //
 // The question about a clone found on the clipboard is answered with enter
 // for yes, and escape for no.
