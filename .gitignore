@@ -7,3 +7,8 @@ smoke.log
 
 git-picker.exe
 bin
+
+# The binary a plain "go build" leaves in the root, and the cache the
+# Python parity check writes beside it.
+gitpicker.exe
+__pycache__/
