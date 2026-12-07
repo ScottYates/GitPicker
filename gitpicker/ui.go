@@ -430,8 +430,8 @@ type PushDoneMsg struct {
 	Err    error
 	output string
 
-	// prURL is the address of the pull request page, when the push was to
-	// GitHub and there was a page to open.
+	// prURL is the address of the pull request page, when the push printed
+	// one.
 	PrURL string
 }
 
@@ -856,9 +856,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Status = "Pushed " + m.Current
 		m.StatusErr = false
 		m.AddOutput("git push", msg.output)
-		// A push to GitHub comes with the address of a pull request
-		// page, and the user is asked whether to open it. The question
-		// comes after the output has been read.
+		// A push comes with the address of a pull request page when the
+		// remote prints one, and the user is asked whether to open it.
+		// The question comes after the output has been read.
 		if msg.PrURL != "" {
 			m.PrURL = msg.PrURL
 			m.AfterOutput = AfterPRConfirm

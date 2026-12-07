@@ -224,6 +224,16 @@ empty, which looks like the picker has hung.
 there after the filter has run, so it leads the list whatever the sort or
 the query says. It is only there while the query matches it.
 
+**A pull request page is recognised by its shape, not by its host.** Every
+host spells the page differently (`/pull/`, `/pulls/`, `/pull-requests`,
+`/pullrequest`, `/merge_requests`), so `isPullPage` looks for those rather
+than for a name. Only GitHub's `/pull/new/` page is rebuilt with the base
+branch, because that is the only shape the picker knows how to rebuild;
+every other host is given the address exactly as git printed it. The
+address the push went to ends in `.git` and is never taken for a page, and
+an ssh remote address is not a page either, so neither is ever opened in a
+browser.
+
 ## Where it could go next
 
 - The list shows one line per branch. A branch with a lot of history could do

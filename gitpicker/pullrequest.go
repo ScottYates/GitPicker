@@ -2,13 +2,17 @@ package gitpicker
 
 // The pull request page.
 //
-// Git prints the address of a pull request at the end of a push to GitHub,
-// and the picker offers to open it. The address comes from what git
-// printed, so a GitHub Enterprise host works as well as github.com.
+// Git prints the address of a pull request at the end of a push, and the
+// picker offers to open it. The address comes from what git printed, so any
+// host works: GitHub, GitHub Enterprise, Bitbucket Server, GitLab and the
+// rest. Each of them spells the page differently, so the address is looked
+// for by the shape of it rather than by the name of the host.
 //
 // The branch the pull request should go back to is the branch the work was
 // branched from, rather than the default branch of the repository. Git
-// records that in the reflog of the branch.
+// records that in the reflog of the branch. Only GitHub has a page that can
+// be rebuilt with that branch, so every other host is given the address
+// exactly as it was printed and nothing is guessed about it.
 
 import (
 	"net/url"
@@ -21,12 +25,12 @@ import (
 //
 // When the branch already has a pull request, git prints the address of it
 // and that is used as it is. When there is not, git prints the address of
-// the page that creates one, and that is rebuilt with the branch the work
-// was branched from, so the pull request goes back where it came from
-// rather than to the default branch.
+// the page that creates one, and on GitHub that is rebuilt with the branch
+// the work was branched from, so the pull request goes back where it came
+// from rather than to the default branch. On every other host the address
+// git printed is used as it is.
 //
-// It is "" when the push was not to GitHub, or when there was nothing to
-// open.
+// It is "" when the push printed no pull request page.
 func PullRequestURL(root string, output string) string {
 	printed := printedPullURL(output)
 	if printed == "" {
@@ -34,14 +38,18 @@ func PullRequestURL(root string, output string) string {
 	}
 
 	host, path := splitURL(printed)
-	if !strings.Contains(host, "github") {
+	if host == "" {
 		return ""
 	}
 
+	// The page that creates a pull request is the only one that is
+	// rebuilt, and only GitHub writes one that the picker knows how to
+	// rebuild.
 	const marker = "/pull/new/"
 	i := strings.Index(path, marker)
-	if i < 0 {
-		// The branch already has a pull request, and that is the page.
+	if i < 0 || !strings.Contains(strings.ToLower(host), "github") {
+		// The branch already has a pull request, or the host is one the
+		// picker does not rewrite, and that page is the one to open.
 		return printed
 	}
 
@@ -66,30 +74,78 @@ func PullRequestURL(root string, output string) string {
 //	remote: Create a pull request for 'main' on GitHub by visiting:
 //	remote:      https://github.com/owner/repo/pull/new/main
 //
+// Bitbucket Server writes it like this:
+//
+//	remote: Create pull request for MATT-15508-harmonize-PROD-into-UAT:
+//	remote:   https://stash.example.com/projects/MATT/repos/pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508
+//
 // The "remote:" prefix is how the output of the remote reaches the
 // terminal, so it is stripped off before the address is used.
 func printedPullURL(output string) string {
 	for _, line := range strings.Split(output, "\n") {
-		line = strings.TrimSpace(line)
-		line = strings.TrimSpace(strings.TrimPrefix(line, "remote:"))
-		if !strings.HasPrefix(line, "https://") {
+		address, ok := addressIn(line)
+		if !ok || !isPullPage(address) {
 			continue
 		}
-		if !strings.Contains(line, "/pull/") {
-			continue
-		}
-		return line
+		return address
 	}
 	return ""
 }
 
+// addressIn is the web address on a line of git output.
+//
+// The address is the first word that starts with http, because the words
+// around it are the wording of the remote. A remote that is addressed over
+// ssh is not a page and never starts with http, so it is not taken for one.
+func addressIn(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	line = strings.TrimSpace(strings.TrimPrefix(line, "remote:"))
+	for _, word := range strings.Fields(line) {
+		if strings.HasPrefix(word, "http://") || strings.HasPrefix(word, "https://") {
+			return word, true
+		}
+	}
+	return "", false
+}
+
+// pullPageMarkers are the pieces of an address that say it is a page about a
+// pull request. Every host spells it differently.
+var pullPageMarkers = []string{
+	"/pull/",          // GitHub
+	"/pulls/",         // Gitea and Gogs
+	"/pull-requests",  // Bitbucket Server and Bitbucket Cloud
+	"/pullrequest",    // Azure DevOps
+	"/merge_requests", // GitLab
+}
+
+// isPullPage reports whether an address is a page about a pull request.
+func isPullPage(address string) bool {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	// The address of the repository itself is not a page, and a repository
+	// can be named after anything.
+	if strings.HasSuffix(strings.ToLower(parsed.Path), ".git") {
+		return false
+	}
+
+	text := strings.ToLower(parsed.Path)
+	for _, marker := range pullPageMarkers {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 // splitURL is the host and the path of an address.
 func splitURL(address string) (string, string) {
-	rest := strings.TrimPrefix(address, "https://")
-	if i := strings.IndexByte(rest, '/'); i >= 0 {
-		return rest[:i], rest[i+1:]
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "", ""
 	}
-	return rest, ""
+	return parsed.Host, strings.TrimPrefix(parsed.Path, "/")
 }
 
 // urlBranch is a branch name as it goes into a url path.

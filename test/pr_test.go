@@ -51,6 +51,23 @@ func makeTestRepoWithDevelop(t *testing.T) string {
 	return repo
 }
 
+// stashPushOutput is what Bitbucket Server prints at the end of a push when
+// the branch has no pull request yet. The remote is addressed over ssh.
+const stashPushOutput = `To ssh://stash.wrberkley.com:7999/matt/jenkins-pipelines.git
+   84167724..a88966ba  MATT-15508-harmonize-PROD-into-UAT -> MATT-15508-harmonize-PROD-into-UAT
+remote: Create pull request for MATT-15508-harmonize-PROD-into-UAT:
+remote:   https://stash.wrberkley.com/projects/MATT/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508-harmonize-PROD-into-UAT
+remote:
+`
+
+// gitlabPushOutput is what GitLab prints at the end of a push.
+const gitlabPushOutput = `To gitlab.com:owner/repo.git
+   8f4c1a2..9b7d3e4  feature/pr -> feature/pr
+remote: To create a merge request for feature/pr, visit:
+remote:   https://gitlab.com/owner/repo/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fpr
+remote:
+`
+
 func TestTheAddressIsTakenFromWhatGitPrinted(t *testing.T) {
 	repo := makeTestRepoWithDevelop(t)
 
@@ -75,17 +92,65 @@ func TestAnExistingPullRequestIsOpenedAsItIs(t *testing.T) {
 	}
 }
 
-func TestANonGitHubRemoteIsNotOffered(t *testing.T) {
+func TestThePageBitbucketServerPrintedIsOpenedAsItIs(t *testing.T) {
+	// The remote is addressed over ssh and the page is on a host that is
+	// not GitHub, so the address git printed is the one to open.
 	repo := makeTestRepoWithDevelop(t)
 
-	output := strings.ReplaceAll(
-		githubPushOutput,
-		"https://github.com/owner/repo",
-		"https://gitlab.com/owner/repo",
-	)
+	got := gitpicker.PullRequestURL(repo, stashPushOutput)
+
+	want := "https://stash.wrberkley.com/projects/MATT/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508-harmonize-PROD-into-UAT"
+	if got != want {
+		t.Fatalf("the address: got %q, want %q", got, want)
+	}
+}
+
+func TestThePageGitLabPrintedIsOpenedAsItIs(t *testing.T) {
+	repo := makeTestRepoWithDevelop(t)
+
+	got := gitpicker.PullRequestURL(repo, gitlabPushOutput)
+
+	want := "https://gitlab.com/owner/repo/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fpr"
+	if got != want {
+		t.Fatalf("the address: got %q, want %q", got, want)
+	}
+}
+
+func TestAnAddressOnAnotherHostIsNotRebuiltWithTheBase(t *testing.T) {
+	// Only GitHub has a page the picker knows how to rebuild, so a page
+	// on any other host keeps what git printed.
+	repo := makeTestRepoWithDevelop(t)
+
+	got := gitpicker.PullRequestURL(repo, stashPushOutput)
+
+	if strings.Contains(got, "develop") {
+		t.Fatalf("the base branch should not have been added, got %q", got)
+	}
+}
+
+func TestARemoteAddressOverSshIsNotAPage(t *testing.T) {
+	// The line that says where the push went is not a page to open, and
+	// an ssh address is not one either.
+	repo := makeTestRepoWithDevelop(t)
+
+	output := "To ssh://stash.wrberkley.com:7999/matt/jenkins-pipelines.git\n" +
+		"   84167724..a88966ba  feature/pr -> feature/pr\n"
 
 	if got := gitpicker.PullRequestURL(repo, output); got != "" {
-		t.Fatalf("a remote that is not GitHub should not be offered, got %q", got)
+		t.Fatalf("there should be nothing to open, got %q", got)
+	}
+}
+
+func TestTheAddressOfTheRepositoryIsNotAPage(t *testing.T) {
+	// A repository can be named after anything, so the address the push
+	// went to is never taken for a page even when its name looks like one.
+	repo := makeTestRepoWithDevelop(t)
+
+	output := "To https://github.com/owner/pull-requests.git\n" +
+		"   8f4c1a2..9b7d3e4  feature/pr -> feature/pr\n"
+
+	if got := gitpicker.PullRequestURL(repo, output); got != "" {
+		t.Fatalf("there should be nothing to open, got %q", got)
 	}
 }
 

@@ -1,55 +1,49 @@
-## git-picker v1.19
+## git-picker v1.20
 
-The key that puts a file in the .gitignore is a toggle now, and the files
-that are excluded are shown in red.
+The pull request page is offered for any host, not only GitHub.
 
-### Ctrl+E excludes a file, and brings it back
+### The page the remote printed is opened, whatever the host
 
-In the commit file list, ctrl+e puts the file the pointer is on in the
-.gitignore of the repository:
+After a push, the picker looks for the address of a pull request page in
+what git printed, and asks whether to open it. Until now it only did that
+when the host had github in its name, so a push to Bitbucket Server, GitLab
+or anything else was ignored.
 
-```
-src/brand_new.go
-```
-
-The file stays on the list and is drawn in red, with a `[-]` where the
-tick would be, so that it is clear it is not going in the commit. It is
-never ticked, not by ctrl+a and not by ctrl+t, because a file git is
-ignoring cannot be put in a commit.
-
-Pressing ctrl+e on it again takes it out of the .gitignore, and the file
-goes back to being an ordinary one:
+Bitbucket Server prints this at the end of a push, and the picker now
+offers it:
 
 ```
-src/brand_new.go
+remote: Create pull request for MATT-15508-harmonize-PROD-into-UAT:
+remote:   https://stash.wrberkley.com/projects/MATT/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508-harmonize-PROD-into-UAT
 ```
 
-The line naming the path is taken out and nothing else is touched. A
-comment is left alone, and a .gitignore with nothing left in it is removed,
-because a repository without one is the same as one with an empty one.
+The address is taken from the output of the push, so it is the address the
+remote itself gave. The remote can be addressed over https or over ssh; the
+line that says where the push went is never mistaken for a page, and an ssh
+address is not a page to open.
 
-### A file that is excluded comes back with the list
+The page is recognised by its shape rather than by the host, because every
+host spells it differently:
 
-Git does not report a file it is ignoring, so a file that was excluded is
-not in the list git gives. It is put back on the list, so that it can be
-seen and brought back with ctrl+e.
+| Host | What the page looks like |
+| --- | --- |
+| GitHub | `/pull/` |
+| Gitea, Gogs | `/pulls/` |
+| Bitbucket Server, Bitbucket Cloud | `/pull-requests` |
+| Azure DevOps | `/pullrequest` |
+| GitLab | `/merge_requests` |
 
-### A file git is tracking is not ignored
+The address of the repository itself is never taken for a page, even when
+the repository is named after one.
 
-.gitignore only applies to the files git is not tracking. A file that is in
-the repository already stays in it, so the picker says so:
+### Only GitHub is rebuilt with the base branch
 
-```
-src/ui.go is tracked: it stays in git
-```
-
-The file is still left out of the commit, because it is unticked.
-
-### Ctrl+I does the same thing
-
-Ctrl+I is the same key as the tab character, so a terminal sends it as tab
-and the picker cannot tell the two apart. The console reader on Windows can,
-so ctrl+I does the same thing there.
+For GitHub the picker rebuilds the page that creates a pull request, so
+that the request goes back to the branch the work was branched from rather
+than to the default branch. That still happens, and only there: the picker
+does not know how another host writes its page, so every other host is
+given the address exactly as git printed it and the target branch is chosen
+on the page.
 
 ### Keys
 
@@ -107,3 +101,4 @@ this folder, or run it from wherever it is. Put the folder on your PATH if
 you want to start it by name.
 
 Ctrl+U in the picker gets the newest build and puts it in place of the one
+that is running.
