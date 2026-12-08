@@ -115,6 +115,43 @@ func DeleteBack(text string, pos int) (string, int) {
 	return string(runes[:pos-1]) + string(runes[pos:]), pos - 1
 }
 
+// DeleteForward removes the character the caret is on.
+//
+// At the end of a line it removes the line break, so the next line is
+// joined onto this one, which is what the delete key does in any editor.
+func DeleteForward(text string, pos int) (string, int) {
+	runes := []rune(text)
+	if pos < 0 {
+		pos = 0
+	}
+	if pos >= len(runes) {
+		return text, len(runes)
+	}
+	return string(runes[:pos]) + string(runes[pos+1:]), pos
+}
+
+// CaretLineStart moves the caret to the start of the line it is on.
+func CaretLineStart(text string, pos int) int {
+	return LineStart(text, CaretPlace(text, pos).Line)
+}
+
+// CaretLineEnd moves the caret to the end of the line it is on.
+func CaretLineEnd(text string, pos int) int {
+	runes := []rune(text)
+	if pos < 0 {
+		pos = 0
+	}
+	if pos > len(runes) {
+		pos = len(runes)
+	}
+	for i := pos; i < len(runes); i++ {
+		if runes[i] == '\n' {
+			return i
+		}
+	}
+	return len(runes)
+}
+
 // messageScroll is the first line the box shows.
 //
 // The box follows the caret, so the line the caret is on is always on

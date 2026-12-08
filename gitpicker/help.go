@@ -58,6 +58,16 @@ var helpSections = []helpSection{
 			{"esc", "go back"},
 		},
 	},
+	{
+		title: "writing text",
+		keys: []helpKey{
+			{"left/right", "move the caret"},
+			{"home/end", "the start or the end of the line"},
+			{"backspace", "remove the character before the caret"},
+			{"delete", "remove the character the caret is on"},
+			{"up/down", "the line above or below, in a message"},
+		},
+	},
 }
 
 // helpKeyWidth is the width of the key column in the help panel.

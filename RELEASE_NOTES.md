@@ -1,49 +1,76 @@
-## git-picker v1.20
+## git-picker v1.21
 
-The pull request page is offered for any host, not only GitHub.
+Line editing that behaves the way a text box should, a branch name that git
+will take when the one you typed will not, and the picker leaving once the
+pull request page is open.
 
-### The page the remote printed is opened, whatever the host
+### Delete, Home and End work in the text boxes
 
-After a push, the picker looks for the address of a pull request page in
-what git printed, and asks whether to open it. Until now it only did that
-when the host had github in its name, so a push to Bitbucket Server, GitLab
-or anything else was ignored.
+The commit message box and the new branch name box took left, right and
+backspace, and nothing else. Delete, Home and End did nothing at all, so
+fixing a word in the middle of a message meant deleting everything back to
+it and typing it again.
 
-Bitbucket Server prints this at the end of a push, and the picker now
-offers it:
+All three now work in both boxes:
 
-```
-remote: Create pull request for MATT-15508-harmonize-PROD-into-UAT:
-remote:   https://stash.wrberkley.com/projects/MATT/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508-harmonize-PROD-into-UAT
-```
-
-The address is taken from the output of the push, so it is the address the
-remote itself gave. The remote can be addressed over https or over ssh; the
-line that says where the push went is never mistaken for a page, and an ssh
-address is not a page to open.
-
-The page is recognised by its shape rather than by the host, because every
-host spells it differently:
-
-| Host | What the page looks like |
+| Key | What it does |
 | --- | --- |
-| GitHub | `/pull/` |
-| Gitea, Gogs | `/pulls/` |
-| Bitbucket Server, Bitbucket Cloud | `/pull-requests` |
-| Azure DevOps | `/pullrequest` |
-| GitLab | `/merge_requests` |
+| delete | take out the character the caret is on |
+| home | move the caret to the start of the line |
+| end | move the caret to the end of the line |
 
-The address of the repository itself is never taken for a page, even when
-the repository is named after one.
+In the commit message box Home and End move to the start and the end of the
+line the caret is on, not of the whole message, so a message of several lines
+can be edited a line at a time.
 
-### Only GitHub is rebuilt with the base branch
+### An invalid branch name is mended and offered
 
-For GitHub the picker rebuilds the page that creates a pull request, so
-that the request goes back to the branch the work was branched from rather
-than to the default branch. That still happens, and only there: the picker
-does not know how another host writes its page, so every other host is
-given the address exactly as git printed it and the target branch is chosen
-on the page.
+Typing a name git would refuse used to end in a red line saying what was
+wrong, and nothing else. The picker now says what is wrong and offers a name
+git will take:
+
+```
+  MATT 15508
+  a branch name cannot contain spaces
+
+  use MATT-15508 instead?
+  yes
+  no
+```
+
+Answering yes creates the branch with the name that was offered. Answering no,
+or pressing escape, puts you back in the name box with what you typed still
+there, so you can change it yourself. Nothing is created until the offer is
+accepted.
+
+The mending covers everything git refuses, not only spaces. Spaces, tabs and
+the characters `~ ^ : ? * [ \` become dashes. The shapes git refuses are taken
+out as well:
+
+| What was typed | What is offered |
+| --- | --- |
+| `MATT 15508` | `MATT-15508` |
+| `a   b` | `a-b` |
+| `feature//login` | `feature/login` |
+| `release..2` | `release.2` |
+| `bug@{1}` | `bug-1}` |
+| `.hidden` | `hidden` |
+| `work.lock` | `work` |
+| `-fix` | `fix` |
+| `topic/` | `topic` |
+
+A name that cannot be mended into anything, such as `@` on its own, is not
+offered and the picker just says what is wrong.
+
+### The picker leaves once the pull request page is open
+
+After a push, the picker asks whether to open the pull request page. Answering
+yes used to open the page and leave the picker sitting there behind it. It now
+opens the page and leaves, because the page was what the push was for and
+there is nothing left to do.
+
+If the browser cannot be started the picker stays, shows why, and asks again
+with the address on screen, so the address is not lost.
 
 ### Keys
 
@@ -61,7 +88,7 @@ on the page.
 | ctrl+u | update to the newest build |
 | ? | the panel with every key in it, and the version |
 | enter | switch to the highlighted branch and pull |
-| y / n | answer the push question, and the pull request question |
+| y / n | answer the push question, the pull request question, and the name question |
 | esc | leave, or close the git output |
 
 In the file list that comes up when you commit:
@@ -81,9 +108,24 @@ In the commit message box:
 | --- | --- |
 | ctrl+enter | finish the message and commit |
 | enter | add a line to the message |
+| left / right | move the caret along the line |
+| home / end | move the caret to the start or the end of the line |
+| backspace | take out the character before the caret |
+| delete | take out the character the caret is on |
 | up / down | move the caret between the lines |
 | ctrl+p / ctrl+n | walk the saved messages |
 | esc | go back to the file list |
+
+In the new branch name box:
+
+| Key | What it does |
+| --- | --- |
+| left / right | move the caret along the name |
+| home / end | move the caret to the start or the end of the name |
+| backspace | take out the character before the caret |
+| delete | take out the character the caret is on |
+| enter | create the branch, or ask about the mended name |
+| esc | go back to the list |
 
 On the questions about cloning:
 

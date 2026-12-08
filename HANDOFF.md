@@ -30,6 +30,7 @@ are in the `test` folder, in the `gitpicker_test` package.
 | `gitpicker/branch.go` | the branch list, and how it is labelled |
 | `gitpicker/fuzzy.go` | the fuzzy matching and its ranking |
 | `gitpicker/message.go` | the commit message as text, and where the caret is |
+| `gitpicker/branchname.go` | what git refuses in a branch name, and the name that is offered instead |
 | `gitpicker/help.go` | the panel with every key in it, and the help it shows |
 | `gitpicker/scroll.go` | the scrolling the text panels share, and the clamp on it |
 | `gitpicker/update.go` | the self update: the release page, the download, the swap |
@@ -207,7 +208,24 @@ spaces instead, so that they line up with the branches below them.
 down key "pgdown", not "pgdn", and the page up key "pgup". A handler that
 matches the wrong name never fires, and a test that sends the text "pgdn"
 as runes will happily test a branch that the console never takes. The test
-helper in `test/ui_test.go` sends the real key types for this reason.
+helper in `test/ui_test.go` sends the real key types for this reason. The
+same goes for "delete", "home" and "end", which are the names the three new
+editing keys arrive under.
+
+**Git refuses more branch names than you would think.** The rules are in
+`ValidBranchName`, and they are git's rules for a reference name plus the one
+that keeps a name from being read as an option by the command it is passed
+to, which is why a leading dash is refused. `FixBranchName` mends a name, but
+what it returns is checked with `ValidBranchName` again before it is offered,
+so a name that cannot be mended is never suggested. The mending is offered as
+a question and nothing is created until the offer is accepted, because a
+branch made under a name the reader did not type is worse than a refusal.
+
+**The picker leaves after the pull request page opens.** `openPullRequest`
+sets `QuitAfterBrowser`, and the `BrowserDoneMsg` handler quits when the
+browser really was started. When it was not, the picker stays, shows the
+reason and asks again with the address on screen, because leaving would lose
+the address and the push would have been for nothing.
 
 **Git does not report a file it is ignoring.** A file that was put in the
 .gitignore is gone from the list git gives, so the excluded files are put

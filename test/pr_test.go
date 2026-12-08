@@ -4,8 +4,11 @@ package gitpicker_test
 // the request goes back to, and the question about opening it.
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ScottYates/GitPicker/gitpicker"
 )
@@ -300,6 +303,78 @@ func TestTheBrowserIsOpenedWithTheAddress(t *testing.T) {
 	}
 	if opened[0] != "https://github.com/owner/repo/pull/42" {
 		t.Fatalf("the address: got %q", opened[0])
+	}
+	if m.Phase != gitpicker.PhaseList {
+		t.Fatalf("the picker should be back on the list, got phase %d", m.Phase)
+	}
+}
+
+func TestThePickerLeavesOnceThePageIsOpen(t *testing.T) {
+	// The page is what the push was for, so once it is open the picker
+	// has nothing left to do and leaves.
+	m := testModel("master")
+	m.Phase = gitpicker.PhasePRConfirm
+	m.PrURL = "https://github.com/owner/repo/pull/42"
+
+	next, _ := m.HandleKey(keyMsg("y"))
+	m = next.(gitpicker.Model)
+	if !m.QuitAfterBrowser {
+		t.Fatal("yes should mean the picker leaves once the page is open")
+	}
+
+	next, cmd := m.Update(gitpicker.BrowserDoneMsg{URL: "https://github.com/owner/repo/pull/42"})
+	m = next.(gitpicker.Model)
+	if cmd == nil {
+		t.Fatal("the picker should leave")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatalf("the command should be the one that leaves, got %T", cmd())
+	}
+}
+
+func TestThePickerStaysWhenTheBrowserCouldNotBeStarted(t *testing.T) {
+	// The page was not opened, so leaving would lose the address. The
+	// question comes back with it instead.
+	m := testModel("master")
+	m.Phase = gitpicker.PhasePRConfirm
+	m.PrURL = "https://github.com/owner/repo/pull/42"
+
+	next, _ := m.HandleKey(keyMsg("y"))
+	m = next.(gitpicker.Model)
+
+	next, cmd := m.Update(gitpicker.BrowserDoneMsg{
+		URL: "https://github.com/owner/repo/pull/42",
+		Err: errors.New("no browser here"),
+	})
+	m = next.(gitpicker.Model)
+
+	if cmd != nil {
+		t.Fatal("the picker should stay when the page was not opened")
+	}
+	if m.QuitAfterBrowser {
+		t.Fatal("the picker should not leave after a failure")
+	}
+	if m.Phase != gitpicker.PhasePRConfirm {
+		t.Fatalf("the question should come back, got phase %d", m.Phase)
+	}
+	if m.PrURL != "https://github.com/owner/repo/pull/42" {
+		t.Fatalf("the address should still be there, got %q", m.PrURL)
+	}
+	if !m.StatusErr {
+		t.Fatal("the reason should be shown as an error")
+	}
+}
+
+func TestAnsweringNoDoesNotLeaveThePicker(t *testing.T) {
+	m := testModel("master")
+	m.Phase = gitpicker.PhasePRConfirm
+	m.PrURL = "https://github.com/owner/repo/pull/42"
+
+	next, _ := m.HandleKey(keyMsg("n"))
+	m = next.(gitpicker.Model)
+
+	if m.QuitAfterBrowser {
+		t.Fatal("no should not leave the picker")
 	}
 	if m.Phase != gitpicker.PhaseList {
 		t.Fatalf("the picker should be back on the list, got phase %d", m.Phase)

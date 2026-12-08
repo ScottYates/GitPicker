@@ -2,7 +2,7 @@ package gitpicker
 
 // git-picker: an interactive git branch picker that switches and pulls.
 //
-// Version: v1.20
+// Version: v1.21
 //
 // Finds the repository root, lists local and remote branches in a
 // fuzzy-selectable menu, switches to the chosen branch and pulls.
@@ -61,7 +61,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const Version = "v1.20"
+const Version = "v1.21"
 
 // mainExitCode runs the picker and returns the exit code.
 //

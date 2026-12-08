@@ -356,6 +356,7 @@ type phase int
 const (
 	PhaseList phase = iota
 	PhaseName
+	PhaseNameFix
 	PhaseFiles
 	PhaseMessage
 	PhasePushConfirm
@@ -437,8 +438,8 @@ type PushDoneMsg struct {
 
 // browserDoneMsg reports that a page was opened in the browser.
 type BrowserDoneMsg struct {
-	url string
-	err error
+	URL string
+	Err error
 }
 
 // spinnerTickMsg moves the spinner on.
@@ -495,14 +496,25 @@ type Model struct {
 	Height int
 	now    int64
 
-	Phase     phase
-	NameBuf   string
-	namePos   int
-	NameErr   string
+	Phase   phase
+	NameBuf string
+	namePos int
+	NameErr string
+
+	// NameFix is the name that would be accepted, offered when the one
+	// that was typed is not. NameFixChoice is the answer to the question
+	// about it, where 0 is yes.
+	NameFix       string
+	NameFixChoice int
+
 	fetchMsg  string
 	Status    string
 	StatusErr bool
 	Busy      bool
+
+	// QuitAfterBrowser is set when the page that was opened was the pull
+	// request page, which is the last thing the picker was asked to do.
+	QuitAfterBrowser bool
 
 	// spinnerFrame is the frame of the spinner that shows while git works.
 	SpinnerFrame int
@@ -869,12 +881,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.resumePending()
 
 	case BrowserDoneMsg:
-		if msg.err != nil {
-			m.Status = "could not open the browser: " + firstLine(msg.err.Error())
+		if msg.Err != nil {
+			m.Status = "could not open the browser: " + firstLine(msg.Err.Error())
 			m.StatusErr = true
-		} else {
-			m.Status = "Opened the pull request page"
-			m.StatusErr = false
+			if m.QuitAfterBrowser {
+				// The page was not opened, so the picker stays and asks
+				// again with the address, rather than leaving with the
+				// address lost.
+				m.QuitAfterBrowser = false
+				m.PrURL = msg.URL
+				m.PrChoice = 0
+				m.Phase = PhasePRConfirm
+			}
+			return m, nil
+		}
+		m.Status = "Opened the pull request page"
+		m.StatusErr = false
+		if m.QuitAfterBrowser {
+			return m, tea.Quit
 		}
 		return m, nil
 
@@ -1362,6 +1386,8 @@ func (m Model) HandleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.Phase {
 	case PhaseName:
 		return m.HandleNameKey(msg)
+	case PhaseNameFix:
+		return m.handleNameFixKey(msg)
 	case PhaseFiles:
 		return m.handleFilesKey(msg)
 	case PhaseMessage:
@@ -1562,22 +1588,29 @@ func (m Model) HandleNameKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if err := ValidBranchName(name); err != nil {
 			m.NameErr = err.Error()
+			// A name git would take is offered rather than the reader
+			// being left to work one out, but nothing is created until
+			// the offer is accepted.
+			if fixed := FixBranchName(name); fixed != "" && fixed != name && ValidBranchName(fixed) == nil {
+				m.NameFix = fixed
+				m.NameFixChoice = 0
+				m.Phase = PhaseNameFix
+			}
 			return m, nil
 		}
-		m.Phase = PhaseList
-		m.NameBuf = ""
-		m.namePos = 0
-		m.NameErr = ""
-		return m.startOrDefer(pendingAction{
-			Kind:    actionSwitch,
-			Branch:  *m.BranchAt(m.Matches[m.Cursor]),
-			newName: name,
-		})
+		return m.startNewBranch(name)
 	case "backspace":
 		if m.namePos > 0 {
 			runes := []rune(m.NameBuf)
 			m.NameBuf = string(runes[:m.namePos-1]) + string(runes[m.namePos:])
 			m.namePos--
+			m.NameErr = ""
+		}
+		return m, nil
+	case "delete":
+		runes := []rune(m.NameBuf)
+		if m.namePos < len(runes) {
+			m.NameBuf = string(runes[:m.namePos]) + string(runes[m.namePos+1:])
 			m.NameErr = ""
 		}
 		return m, nil
@@ -1590,6 +1623,12 @@ func (m Model) HandleNameKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.namePos < len([]rune(m.NameBuf)) {
 			m.namePos++
 		}
+		return m, nil
+	case "home":
+		m.namePos = 0
+		return m, nil
+	case "end":
+		m.namePos = len([]rune(m.NameBuf))
 		return m, nil
 	}
 
@@ -1607,6 +1646,57 @@ func (m Model) HandleNameKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.namePos += len([]rune(text))
 			m.NameErr = ""
 		}
+	}
+	return m, nil
+}
+
+// startNewBranch makes a new branch from the highlighted one.
+func (m Model) startNewBranch(name string) (tea.Model, tea.Cmd) {
+	m.Phase = PhaseList
+	m.NameBuf = ""
+	m.namePos = 0
+	m.NameErr = ""
+	m.NameFix = ""
+	m.NameFixChoice = 0
+	return m.startOrDefer(pendingAction{
+		Kind:    actionSwitch,
+		Branch:  *m.BranchAt(m.Matches[m.Cursor]),
+		newName: name,
+	})
+}
+
+// handleNameFixKey acts on a key press while the fixed name is offered.
+//
+// Yes makes the branch with the fixed name. No, and escape, go back to the
+// name box with what was typed still in it, so it can be edited by hand.
+func (m Model) handleNameFixKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	back := func() (tea.Model, tea.Cmd) {
+		m.Phase = PhaseName
+		m.NameFix = ""
+		m.NameFixChoice = 0
+		return m, nil
+	}
+
+	switch keyName(msg) {
+	case "esc", "n":
+		return back()
+	case "y":
+		return m.startNewBranch(m.NameFix)
+	case "up":
+		if m.NameFixChoice > 0 {
+			m.NameFixChoice--
+		}
+		return m, nil
+	case "down":
+		if m.NameFixChoice < 1 {
+			m.NameFixChoice++
+		}
+		return m, nil
+	case "enter":
+		if m.NameFixChoice == 0 {
+			return m.startNewBranch(m.NameFix)
+		}
+		return back()
 	}
 	return m, nil
 }
@@ -1806,6 +1896,10 @@ func (m Model) handleMessageKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.MessageBuf, m.MessagePos = DeleteBack(m.MessageBuf, m.MessagePos)
 		m.HistoryIndex = -1
 		return m, nil
+	case "delete":
+		m.MessageBuf, m.MessagePos = DeleteForward(m.MessageBuf, m.MessagePos)
+		m.HistoryIndex = -1
+		return m, nil
 	case "left":
 		if m.MessagePos > 0 {
 			m.MessagePos--
@@ -1815,6 +1909,12 @@ func (m Model) handleMessageKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.MessagePos < len([]rune(m.MessageBuf)) {
 			m.MessagePos++
 		}
+		return m, nil
+	case "home":
+		m.MessagePos = CaretLineStart(m.MessageBuf, m.MessagePos)
+		return m, nil
+	case "end":
+		m.MessagePos = CaretLineEnd(m.MessageBuf, m.MessagePos)
 		return m, nil
 	case "up":
 		// The caret moves a line up, so a message of more than one line
@@ -2150,13 +2250,7 @@ func (m Model) handlePRConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.PrChoice = 0
 		return m.resumePending()
 	case "y":
-		address := m.PrURL
-		m.Phase = PhaseList
-		m.PrURL = ""
-		m.PrChoice = 0
-		m.Status = "opening the pull request page..."
-		m.StatusErr = false
-		return m, openURLCmd(address)
+		return m.openPullRequest()
 	case "up":
 		if m.PrChoice > 0 {
 			m.PrChoice--
@@ -2168,19 +2262,32 @@ func (m Model) handlePRConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "enter":
-		open := m.PrChoice == 0
-		address := m.PrURL
+		if m.PrChoice == 0 {
+			return m.openPullRequest()
+		}
 		m.Phase = PhaseList
 		m.PrURL = ""
 		m.PrChoice = 0
-		if open {
-			m.Status = "opening the pull request page..."
-			m.StatusErr = false
-			return m, openURLCmd(address)
-		}
 		return m.resumePending()
 	}
 	return m, nil
+}
+
+// openPullRequest opens the page and leaves the picker.
+//
+// The page is what the push was for, so once it is open there is nothing
+// left to do in the picker and it leaves. If the browser could not be
+// started the reason is shown and the picker stays, because the page was
+// not opened and leaving would lose the address.
+func (m Model) openPullRequest() (tea.Model, tea.Cmd) {
+	address := m.PrURL
+	m.Phase = PhaseList
+	m.PrURL = ""
+	m.PrChoice = 0
+	m.Status = "opening the pull request page..."
+	m.StatusErr = false
+	m.QuitAfterBrowser = true
+	return m, openURLCmd(address)
 }
 
 // openURLCmd opens an address in the default browser.
@@ -2190,9 +2297,9 @@ func (m Model) handlePRConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func openURLCmd(address string) tea.Cmd {
 	return func() tea.Msg {
 		if err := OpenBrowser(address); err != nil {
-			return BrowserDoneMsg{url: address, err: err}
+			return BrowserDoneMsg{URL: address, Err: err}
 		}
-		return BrowserDoneMsg{url: address}
+		return BrowserDoneMsg{URL: address}
 	}
 }
 
@@ -2342,6 +2449,8 @@ func (m Model) View() string {
 	switch m.Phase {
 	case PhaseName:
 		return m.viewName()
+	case PhaseNameFix:
+		return m.viewNameFix()
 	case PhaseFiles:
 		return m.viewFiles()
 	case PhaseMessage:
@@ -2986,6 +3095,39 @@ func (m Model) viewName() string {
 	return b.String()
 }
 
+// viewNameFix asks whether the fixed name should be used.
+func (m Model) viewNameFix() string {
+	var b strings.Builder
+
+	base := m.BranchAt(m.Matches[m.Cursor]).Name
+	message := "New branch from " + base + ":"
+	if m.RepoName != "" {
+		message = m.RepoName + "  " + message
+	}
+	b.WriteString("  " + message + "\n")
+
+	// What was typed, and why git would not take it.
+	b.WriteString("  " + m.NameBuf + "\n")
+	if m.NameErr != "" {
+		b.WriteString("  " + styleError.Render(m.NameErr) + "\n")
+	}
+
+	b.WriteString("\n  use " + styleCurrent.Render(m.NameFix) + " instead?\n")
+
+	yes := "  yes"
+	no := "  no"
+	if m.NameFixChoice == 0 {
+		yes = Pointer + " yes"
+	} else {
+		no = Pointer + " no"
+	}
+	b.WriteString(yes + "\n")
+	b.WriteString(no + "\n")
+
+	b.WriteString(styleInfo.Render("y or n, enter to choose, esc to edit the name"))
+	return b.String()
+}
+
 // styleLabel draws one row of the list.
 //
 // The first two cells are the current-branch marker, which is coloured on its
@@ -3041,20 +3183,6 @@ func StyleLabel(branchName, label string, indices []int, hovered bool) string {
 	}
 	flush()
 	return b.String()
-}
-
-// validBranchName rejects the names git itself would refuse.
-func ValidBranchName(name string) error {
-	if strings.HasPrefix(name, "-") {
-		return fmt.Errorf("a branch name cannot start with a dash")
-	}
-	if strings.ContainsAny(name, " \t\n") {
-		return fmt.Errorf("a branch name cannot contain spaces")
-	}
-	if strings.ContainsAny(name, "~^:?*[\\") {
-		return fmt.Errorf("a branch name cannot contain ~ ^ : ? * [ or backslash")
-	}
-	return nil
 }
 
 // firstLine is the first line of a message, for the one line status.

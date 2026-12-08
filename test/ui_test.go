@@ -34,6 +34,12 @@ func keyMsg(name string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyPgUp}
 	case "pgdown", "pgdn":
 		return tea.KeyMsg{Type: tea.KeyPgDown}
+	case "delete":
+		return tea.KeyMsg{Type: tea.KeyDelete}
+	case "home":
+		return tea.KeyMsg{Type: tea.KeyHome}
+	case "end":
+		return tea.KeyMsg{Type: tea.KeyEnd}
 	case "ctrl+p":
 		return tea.KeyMsg{Type: tea.KeyCtrlP}
 	case "ctrl+n":
