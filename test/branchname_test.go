@@ -24,7 +24,7 @@ func TestValidBranchNameRefusesWhatGitRefuses(t *testing.T) {
 		want string
 	}{
 		{"feature/x", ""},
-		{"MATT-15508", ""},
+		{"TICKET-4821", ""},
 		{"release/1.2.3", ""},
 		{"a.b", ""},
 		{"a-b", ""},
@@ -73,7 +73,7 @@ func TestFixBranchNameMendsTheName(t *testing.T) {
 		name string
 		want string
 	}{
-		{"MATT 15508 harmonize PROD into UAT", "MATT-15508-harmonize-PROD-into-UAT"},
+		{"TICKET 4821 rename the widget", "TICKET-4821-rename-the-widget"},
 		{"has space", "has-space"},
 		{"two  spaces", "two-spaces"},
 		{"a   b", "a-b"},
@@ -106,7 +106,7 @@ func TestEveryFixedNameIsOneGitTakes(t *testing.T) {
 	// The promise is that the name offered is one git will accept, so git
 	// itself is asked rather than the picker's own rules being trusted.
 	names := []string{
-		"MATT 15508 harmonize PROD into UAT",
+		"TICKET 4821 rename the widget",
 		"has space",
 		"two  spaces",
 		"feature/new thing",
@@ -146,7 +146,7 @@ func TestEveryFixedNameIsOneGitTakes(t *testing.T) {
 func TestFixBranchNameLeavesAGoodNameAlone(t *testing.T) {
 	// The fix is only offered when the name is not valid, so a name that
 	// is already good must come back as it was.
-	for _, name := range []string{"feature/x", "MATT-15508", "release/1.2.3", "a.b", "a-b", "a/b/c"} {
+	for _, name := range []string{"feature/x", "TICKET-4821", "release/1.2.3", "a.b", "a-b", "a/b/c"} {
 		if got := gitpicker.FixBranchName(name); got != name {
 			t.Errorf("FixBranchName(%q): got %q, want it unchanged", name, got)
 		}
@@ -156,7 +156,7 @@ func TestFixBranchNameLeavesAGoodNameAlone(t *testing.T) {
 func TestTheFixedNameIsOffered(t *testing.T) {
 	m := testModel("master")
 	m.Phase = gitpicker.PhaseName
-	m.NameBuf = "MATT 15508 harmonize PROD into UAT"
+	m.NameBuf = "TICKET 4821 rename the widget"
 
 	next, cmd := m.HandleNameKey(keyMsg("enter"))
 	m = next.(gitpicker.Model)
@@ -167,7 +167,7 @@ func TestTheFixedNameIsOffered(t *testing.T) {
 	if m.Phase != gitpicker.PhaseNameFix {
 		t.Fatalf("the fixed name should be offered, got phase %d", m.Phase)
 	}
-	if m.NameFix != "MATT-15508-harmonize-PROD-into-UAT" {
+	if m.NameFix != "TICKET-4821-rename-the-widget" {
 		t.Fatalf("the name offered: got %q", m.NameFix)
 	}
 	if m.NameErr == "" {
@@ -175,7 +175,7 @@ func TestTheFixedNameIsOffered(t *testing.T) {
 	}
 
 	view := visible(m.View())
-	if !strings.Contains(view, "MATT-15508-harmonize-PROD-into-UAT") {
+	if !strings.Contains(view, "TICKET-4821-rename-the-widget") {
 		t.Fatalf("the fixed name should be on screen:\n%s", view)
 	}
 	if !strings.Contains(view, "instead?") {

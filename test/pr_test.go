@@ -56,10 +56,10 @@ func makeTestRepoWithDevelop(t *testing.T) string {
 
 // stashPushOutput is what Bitbucket Server prints at the end of a push when
 // the branch has no pull request yet. The remote is addressed over ssh.
-const stashPushOutput = `To ssh://stash.wrberkley.com:7999/matt/jenkins-pipelines.git
-   84167724..a88966ba  MATT-15508-harmonize-PROD-into-UAT -> MATT-15508-harmonize-PROD-into-UAT
-remote: Create pull request for MATT-15508-harmonize-PROD-into-UAT:
-remote:   https://stash.wrberkley.com/projects/MATT/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508-harmonize-PROD-into-UAT
+const stashPushOutput = `To ssh://stash.wrberkley.com:7999/proj/jenkins-pipelines.git
+   84167724..a88966ba  TICKET-4821-rename-the-widget -> TICKET-4821-rename-the-widget
+remote: Create pull request for TICKET-4821-rename-the-widget:
+remote:   https://stash.wrberkley.com/projects/PROJ/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FTICKET-4821-rename-the-widget
 remote:
 `
 
@@ -102,7 +102,7 @@ func TestThePageBitbucketServerPrintedIsOpenedAsItIs(t *testing.T) {
 
 	got := gitpicker.PullRequestURL(repo, stashPushOutput)
 
-	want := "https://stash.wrberkley.com/projects/MATT/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508-harmonize-PROD-into-UAT"
+	want := "https://stash.wrberkley.com/projects/PROJ/repos/jenkins-pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FTICKET-4821-rename-the-widget"
 	if got != want {
 		t.Fatalf("the address: got %q, want %q", got, want)
 	}
@@ -136,7 +136,7 @@ func TestARemoteAddressOverSshIsNotAPage(t *testing.T) {
 	// an ssh address is not one either.
 	repo := makeTestRepoWithDevelop(t)
 
-	output := "To ssh://stash.wrberkley.com:7999/matt/jenkins-pipelines.git\n" +
+	output := "To ssh://stash.wrberkley.com:7999/proj/jenkins-pipelines.git\n" +
 		"   84167724..a88966ba  feature/pr -> feature/pr\n"
 
 	if got := gitpicker.PullRequestURL(repo, output); got != "" {

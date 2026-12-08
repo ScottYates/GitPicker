@@ -26,9 +26,9 @@ func TestRenderSnapshot(t *testing.T) {
 
 	// The offer of a name git would take, for a name it would not.
 	m.Phase = gitpicker.PhaseNameFix
-	m.NameBuf = "MATT 15508 harmonize PROD into UAT"
+	m.NameBuf = "TICKET 4821 rename the widget"
 	m.NameErr = "a branch name cannot contain spaces"
-	m.NameFix = "MATT-15508-harmonize-PROD-into-UAT"
+	m.NameFix = "TICKET-4821-rename-the-widget"
 	t.Log("\n" + m.View())
 
 	m.Phase = gitpicker.PhaseFiles

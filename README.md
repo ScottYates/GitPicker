@@ -114,10 +114,10 @@ new branch is one git would refuse, the picker says what is wrong and offers
 a name git will take:
 
 ```
-  MATT 15508
+  TICKET 4821
   a branch name cannot contain spaces
 
-  use MATT-15508 instead?
+  use TICKET-4821 instead?
 ```
 
 Answering yes makes the branch with the name that was offered. Answering no,

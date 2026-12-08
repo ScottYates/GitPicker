@@ -30,10 +30,10 @@ wrong, and nothing else. The picker now says what is wrong and offers a name
 git will take:
 
 ```
-  MATT 15508
+  TICKET 4821
   a branch name cannot contain spaces
 
-  use MATT-15508 instead?
+  use TICKET-4821 instead?
   yes
   no
 ```
@@ -49,7 +49,7 @@ out as well:
 
 | What was typed | What is offered |
 | --- | --- |
-| `MATT 15508` | `MATT-15508` |
+| `TICKET 4821` | `TICKET-4821` |
 | `a   b` | `a-b` |
 | `feature//login` | `feature/login` |
 | `release..2` | `release.2` |

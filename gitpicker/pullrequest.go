@@ -76,8 +76,8 @@ func PullRequestURL(root string, output string) string {
 //
 // Bitbucket Server writes it like this:
 //
-//	remote: Create pull request for MATT-15508-harmonize-PROD-into-UAT:
-//	remote:   https://stash.example.com/projects/MATT/repos/pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FMATT-15508
+//	remote: Create pull request for TICKET-4821-rename-the-widget:
+//	remote:   https://stash.example.com/projects/PROJ/repos/pipelines/pull-requests?create&sourceBranch=refs%2Fheads%2FTICKET-4821-rename-the-widget
 //
 // The "remote:" prefix is how the output of the remote reaches the
 // terminal, so it is stripped off before the address is used.
