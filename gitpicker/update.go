@@ -364,6 +364,8 @@ func (m Model) viewUpdateConfirm() string {
 	b.WriteString(fmt.Sprintf("%s is in place.\n", m.UpdatedTo))
 	b.WriteString(fmt.Sprintf("the running copy is still %s.\n", Version))
 	b.WriteString("\n")
+	b.WriteString(questionLine("", "Start the new build?"))
+	b.WriteString("\n")
 
 	yes := "  start it now"
 	no := "  not now"

@@ -327,6 +327,13 @@ var shortMessageInstructions = []string{
 // It is a constant so that the colour can be checked without a terminal.
 const ExcludedColor = "#e06c75"
 
+// QuestionColor is the colour the picker draws a question in.
+//
+// Nothing else is drawn in it, so a question stands out from the rest of
+// the screen. It is a constant so that the colour can be checked without a
+// terminal.
+const QuestionColor = "#ff9e64"
+
 var (
 	stylePointer = lipgloss.NewStyle().Foreground(lipgloss.Color("#61afef"))
 	styleMatch   = lipgloss.NewStyle().Foreground(lipgloss.Color("#e5c07b")).Bold(true)
@@ -342,6 +349,10 @@ var (
 
 	// styleExcluded is the color of a file that is out of the commit.
 	styleExcluded = lipgloss.NewStyle().Foreground(lipgloss.Color(ExcludedColor))
+
+	// styleQuestion is the colour of the question the picker is waiting
+	// for an answer to, so that it is obvious the picker has stopped.
+	styleQuestion = lipgloss.NewStyle().Foreground(lipgloss.Color(QuestionColor)).Bold(true)
 
 	// styleCursor is the block drawn over the character the caret is on.
 	//
@@ -2477,6 +2488,18 @@ func (m Model) View() string {
 	return m.viewList()
 }
 
+// questionLine draws the question the picker is waiting for an answer to.
+//
+// The picker has stopped and is waiting, so the question is drawn in a
+// colour that nothing else on the screen is drawn in.
+func questionLine(repoName, question string) string {
+	line := "  "
+	if repoName != "" {
+		line += repoName + "  "
+	}
+	return line + styleQuestion.Render(question) + "\n"
+}
+
 // viewPushConfirm asks whether the commit should be pushed.
 func (m Model) viewPushConfirm() string {
 	var b strings.Builder
@@ -2485,10 +2508,7 @@ func (m Model) viewPushConfirm() string {
 	if upstream := m.upstreamFor(m.Current); upstream != "" {
 		question = "Push " + m.Current + " to " + upstream + "?"
 	}
-	if m.RepoName != "" {
-		question = m.RepoName + "  " + question
-	}
-	b.WriteString("  " + question + "\n")
+	b.WriteString(questionLine(m.RepoName, question))
 
 	yes := "  yes"
 	no := "  no"
@@ -2507,11 +2527,7 @@ func (m Model) viewPushConfirm() string {
 func (m Model) ViewPRConfirm() string {
 	var b strings.Builder
 
-	question := "Open the pull request page?"
-	if m.RepoName != "" {
-		question = m.RepoName + "  " + question
-	}
-	b.WriteString("  " + question + "\n")
+	b.WriteString(questionLine(m.RepoName, "Open the pull request page?"))
 
 	yes := "  yes"
 	no := "  no"
@@ -2600,11 +2616,7 @@ func (m Model) viewClone() string {
 func (m Model) viewClipboard() string {
 	var b strings.Builder
 
-	question := "Clone " + RepoFolder(m.ClipAddress) + "?"
-	if m.RepoName != "" {
-		question = m.RepoName + "  " + question
-	}
-	b.WriteString("  " + question + "\n")
+	b.WriteString(questionLine(m.RepoName, "Clone "+RepoFolder(m.ClipAddress)+"?"))
 	b.WriteString(Pointer + " yes\n")
 	b.WriteString("  no\n")
 
@@ -2619,11 +2631,7 @@ func (m Model) viewClipboard() string {
 func (m Model) viewRemove() string {
 	var b strings.Builder
 
-	question := "Remove " + m.RemoveTarget + " and clone again?"
-	if m.RepoName != "" {
-		question = m.RepoName + "  " + question
-	}
-	b.WriteString("  " + question + "\n")
+	b.WriteString(questionLine(m.RepoName, "Remove "+m.RemoveTarget+" and clone again?"))
 	b.WriteString(Pointer + " yes\n")
 	b.WriteString("  no\n")
 
@@ -3112,7 +3120,7 @@ func (m Model) viewNameFix() string {
 		b.WriteString("  " + styleError.Render(m.NameErr) + "\n")
 	}
 
-	b.WriteString("\n  use " + styleCurrent.Render(m.NameFix) + " instead?\n")
+	b.WriteString("\n  " + styleQuestion.Render("use ") + styleCurrent.Render(m.NameFix) + styleQuestion.Render(" instead?") + "\n")
 
 	yes := "  yes"
 	no := "  no"

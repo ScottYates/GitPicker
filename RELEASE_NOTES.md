@@ -1,76 +1,43 @@
-## git-picker v1.21
+## git-picker v1.22
 
-Line editing that behaves the way a text box should, a branch name that git
-will take when the one you typed will not, and the picker leaving once the
-pull request page is open.
+The questions the picker stops to ask are drawn in a colour of their own, so
+it is obvious when it is waiting for an answer.
 
-### Delete, Home and End work in the text boxes
+### A question stands out from the screen
 
-The commit message box and the new branch name box took left, right and
-backspace, and nothing else. Delete, Home and End did nothing at all, so
-fixing a word in the middle of a message meant deleting everything back to
-it and typing it again.
+When the picker asks something it has stopped, and it is waiting. The question
+was drawn like any other line, the same as the choices under it, so there was
+nothing to say that the picker was not doing anything.
 
-All three now work in both boxes:
-
-| Key | What it does |
-| --- | --- |
-| delete | take out the character the caret is on |
-| home | move the caret to the start of the line |
-| end | move the caret to the end of the line |
-
-In the commit message box Home and End move to the start and the end of the
-line the caret is on, not of the whole message, so a message of several lines
-can be edited a line at a time.
-
-### An invalid branch name is mended and offered
-
-Typing a name git would refuse used to end in a red line saying what was
-wrong, and nothing else. The picker now says what is wrong and offers a name
-git will take:
+Every question is now drawn in bold orange, a colour nothing else in the
+picker is drawn in:
 
 ```
-  TICKET 4821
-  a branch name cannot contain spaces
-
-  use TICKET-4821 instead?
-  yes
+  myproject  Push main to origin/main?
+► yes
   no
+y or n, enter to choose, esc to skip
 ```
 
-Answering yes creates the branch with the name that was offered. Answering no,
-or pressing escape, puts you back in the name box with what you typed still
-there, so you can change it yourself. Nothing is created until the offer is
-accepted.
+The choices and the hint under them are left as they are, so the colour means
+one thing only: this is the question, and the picker is waiting for an answer.
 
-The mending covers everything git refuses, not only spaces. Spaces, tabs and
-the characters `~ ^ : ? * [ \` become dashes. The shapes git refuses are taken
-out as well:
+The screens that ask are:
 
-| What was typed | What is offered |
+| Screen | The question |
 | --- | --- |
-| `TICKET 4821` | `TICKET-4821` |
-| `a   b` | `a-b` |
-| `feature//login` | `feature/login` |
-| `release..2` | `release.2` |
-| `bug@{1}` | `bug-1}` |
-| `.hidden` | `hidden` |
-| `work.lock` | `work` |
-| `-fix` | `fix` |
-| `topic/` | `topic` |
+| after a commit | `Push main?`, or `Push main to origin/main?` |
+| after a push | `Open the pull request page?` |
+| a repository on the clipboard | `Clone demo?` |
+| a folder in the way of a clone | `Remove C:\repos\demo and clone again?` |
+| a branch name git will not take | `use TICKET-4821 instead?` |
+| after an update | `Start the new build?` |
 
-A name that cannot be mended into anything, such as `@` on its own, is not
-offered and the picker just says what is wrong.
+### The update screen asks as well
 
-### The picker leaves once the pull request page is open
-
-After a push, the picker asks whether to open the pull request page. Answering
-yes used to open the page and leave the picker sitting there behind it. It now
-opens the page and leaves, because the page was what the push was for and
-there is nothing left to do.
-
-If the browser cannot be started the picker stays, shows why, and asks again
-with the address on screen, so the address is not lost.
+The screen that comes up after an update said what had happened and then
+offered the choices, with no question of its own. It now asks `Start the new
+build?` in the same colour as the others, so it reads the same way.
 
 ### Keys
 
