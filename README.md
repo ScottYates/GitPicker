@@ -56,11 +56,12 @@ In the branch list:
 | up / down | move the pointer |
 | pgup / pgdn | move a screenful, in the list and in the text panels |
 | enter | switch to the highlighted branch and pull |
-| ctrl+s | sort by time or by name, pinned branches first |
+| ctrl+r | sort by time or by name, pinned branches first |
 | ctrl+n | switch to the highlighted branch and make a new one from it |
 | ctrl+c | commit: pick the files, then write the message |
 | ctrl+p | push the current branch |
 | ctrl+l | pull the current branch |
+| ctrl+s | update the submodules |
 | ctrl+g | clone a repository into the current folder |
 | ctrl+o | show or hide what git last said |
 | ctrl+u | update to the newest build |

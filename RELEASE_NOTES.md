@@ -1,55 +1,43 @@
-## git-picker v1.23
+## git-picker v1.24
 
-The questions the picker stops to ask are drawn in a colour of their own, and
-the branch name that is offered is left in the colour of the terminal.
+A key that brings the submodules of the repository up to date.
 
-### A question stands out from the screen
+### Ctrl+S updates the submodules
 
-When the picker asks something it has stopped, and it is waiting. The question
-was drawn like any other line, the same as the choices under it, so there was
-nothing to say that the picker was not doing anything.
-
-Every question is now drawn in bold orange, a colour nothing else in the
-picker is drawn in:
+In the branch list, ctrl+s runs:
 
 ```
-  myproject  Push main to origin/main?
-► yes
-  no
-y or n, enter to choose, esc to skip
+git submodule update --init --recursive --remote
 ```
 
-The choices and the hint under them are left as they are, so the colour means
-one thing only: this is the question, and the picker is waiting for an answer.
+--init fetches the submodules that were never fetched, --recursive does the
+ones inside those as well, and --remote moves each one to the newest commit
+on the branch it tracks, rather than to the commit the repository recorded.
 
-The screens that ask are:
+It is run in the root of the repository, so every submodule in it is
+reached. The picker stays on screen while it runs, because fetching
+submodules can take a while, and what git said is put on screen when it is
+done, the same as a push or a pull.
 
-| Screen | The question |
-| --- | --- |
-| after a commit | `Push main?`, or `Push main to origin/main?` |
-| after a push | `Open the pull request page?` |
-| a repository on the clipboard | `Clone demo?` |
-| a folder in the way of a clone | `Remove C:\repos\demo and clone again?` |
-| a branch name git will not take | `use TICKET-4821 instead?` |
-| after an update | `Start the new build?` |
-
-### The name that is offered is not coloured
-
-When a branch name is mended, the name the picker offers was drawn in green
-in the middle of the question. It is now left in the colour of the terminal,
-so the question is the only coloured thing on the line:
+A repository with nothing to update, or one with no submodules at all, has
+nothing to show, so the picker says so on the status line and opens no
+panel:
 
 ```
-  use TICKET-4821 instead?
+the submodules are up to date
 ```
 
-Only the words around it are drawn in the question colour.
+### The sort key moved to Ctrl+R
 
-### The update screen asks as well
+Ctrl+S used to change the sort, and it is the submodules now. The sort is on
+ctrl+r, so the habit of reaching for ctrl+s has to change.
 
-The screen that comes up after an update said what had happened and then
-offered the choices, with no question of its own. It now asks `Start the new
-build?` in the same colour as the others, so it reads the same way.
+### The hint has a column for it
+
+The hint at the bottom of the branch list has a column for the new key, so
+it stays two rows in a window wide enough for six columns. A narrower window
+gets fewer columns and one more row, rather than a hint that runs off the
+edge.
 
 ### Keys
 
@@ -57,11 +45,12 @@ build?` in the same colour as the others, so it reads the same way.
 | --- | --- |
 | up / down | move the pointer |
 | pgup / pgdn | move a screenful, in the list and in the text panels |
-| ctrl+s | sort by time or by name, pinned branches first |
+| ctrl+r | sort by time or by name, pinned branches first |
 | ctrl+n | switch to the highlighted branch and make a new one from it |
 | ctrl+c | commit: pick the files, then write the message |
 | ctrl+p | push the current branch |
 | ctrl+l | pull the current branch |
+| ctrl+s | update the submodules |
 | ctrl+g | clone a repository into the current directory |
 | ctrl+o | show or hide what git last said |
 | ctrl+u | update to the newest build |

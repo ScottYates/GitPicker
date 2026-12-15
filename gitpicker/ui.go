@@ -100,9 +100,11 @@ const HotkeyGap = "  "
 const (
 	// maxHotkeyColumns is how many columns of keys the hint may have.
 	//
-	// Past five the keys are spread too far apart to be read as a table,
-	// and the hint stops being a hint.
-	maxHotkeyColumns = 5
+	// Six columns are enough for every key of the branch list to sit in
+	// two rows, and the width decides how many are used, so a window that
+	// is too narrow for six gets fewer columns and one more row rather
+	// than a hint that runs off the edge.
+	maxHotkeyColumns = 6
 
 	// maxHotkeyRows is how many rows the hint may take at the bottom of
 	// the screen.
@@ -118,11 +120,12 @@ const (
 // listed.
 var BranchHotkeys = []hotkey{
 	{"?", "for help", true},
-	{"ctrl+s", "sort", false},
+	{"ctrl+r", "sort", false},
 	{"ctrl+n", "new", false},
 	{"ctrl+c", "commit", false},
 	{"ctrl+p", "push", false},
 	{"ctrl+l", "pull", false},
+	{"ctrl+s", "submodules", false},
 	{"ctrl+g", "clone", false},
 	{"ctrl+o", "output", false},
 	{"ctrl+u", "update", false},
@@ -306,11 +309,11 @@ func hotkeyCell(entry hotkey, keyWidth, whatWidth int) string {
 // shortInstructions are the hint in fewer words, for a window that is too
 // narrow for the whole of it.
 var shortInstructions = []string{
-	"? for help, ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
-	"ctrl+s sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
-	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
-	"ctrl+p push, ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
-	"ctrl+l pull, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"? for help, ctrl+r sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+s submodules, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+r sort, ctrl+n new, ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+s submodules, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+c commit, ctrl+p push, ctrl+l pull, ctrl+s submodules, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+p push, ctrl+l pull, ctrl+s submodules, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
+	"ctrl+l pull, ctrl+s submodules, ctrl+g clone, ctrl+o output, ctrl+u update, esc exits",
 	"ctrl+o output, ctrl+u update, esc exits",
 	"esc exits",
 }
@@ -413,6 +416,12 @@ type PullDoneMsg struct {
 	output string
 }
 
+// submoduleDoneMsg reports the result of updating the submodules.
+type SubmoduleDoneMsg struct {
+	Err    error
+	output string
+}
+
 // filesLoadedMsg carries the files git has changes in.
 type FilesLoadedMsg struct {
 	files []FileStatus
@@ -484,6 +493,8 @@ const (
 	actionCommit = "commit"
 	actionPush   = "push"
 	ActionPull   = "pull"
+
+	actionSubmodules = "submodules"
 )
 
 // model is the picker state.
@@ -597,8 +608,9 @@ type Model struct {
 	Pending *pendingAction
 
 	// The clock for the timings shown in the status line.
-	switchStarted time.Time
-	pullStarted   time.Time
+	switchStarted    time.Time
+	pullStarted      time.Time
+	submoduleStarted time.Time
 
 	// helpScroll is how far the help panel has been scrolled.
 	HelpScroll int
@@ -805,6 +817,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Status = fmt.Sprintf("Pulled %s (%.1fs)", msg.Branch, time.Since(m.pullStarted).Seconds())
 		m.StatusErr = false
 		m.AddOutput("git pull", msg.output)
+		m.ShowOutput()
+		return m.resumePending()
+
+	case SubmoduleDoneMsg:
+		m.Busy = false
+		if msg.Err != nil {
+			return m.Fail(msg.Err)
+		}
+		if msg.output == "" {
+			// Git said nothing, which is what a repository with no
+			// submodules, or one that is up to date, looks like.
+			// There is no output to read, so the status says it.
+			m.Status = "the submodules are up to date"
+			m.StatusErr = false
+			return m.resumePending()
+		}
+		m.Status = fmt.Sprintf("Submodules updated (%.1fs)", time.Since(m.submoduleStarted).Seconds())
+		m.StatusErr = false
+		m.AddOutput(SubmoduleCommand, msg.output)
 		m.ShowOutput()
 		return m.resumePending()
 
@@ -1067,6 +1098,8 @@ func (m *Model) run(action pendingAction) (tea.Model, tea.Cmd) {
 		return m.startPush()
 	case ActionPull:
 		return m.startPull()
+	case actionSubmodules:
+		return m.startSubmodules()
 	default:
 		return m.startSwitch(action.Branch, action.newName)
 	}
@@ -1140,6 +1173,20 @@ func (m *Model) startPull() (tea.Model, tea.Cmd) {
 	return *m, tea.Batch(PullCmd(root, m.Current), spinnerTick())
 }
 
+// startSubmodules brings the submodules of the repository up to date.
+//
+// The submodules are fetched from their remotes, so it can take a while. The
+// picker stays on screen while it runs.
+func (m *Model) startSubmodules() (tea.Model, tea.Cmd) {
+	m.Busy = true
+	m.submoduleStarted = time.Now()
+	m.Status = "updating the submodules..."
+	m.StatusErr = false
+	m.clearOutput()
+	root := m.Root
+	return *m, tea.Batch(submoduleCmd(root), spinnerTick())
+}
+
 // startClone clones a repository into the current directory.
 func (m *Model) startClone(address string) (tea.Model, tea.Cmd) {
 	m.Busy = true
@@ -1203,6 +1250,17 @@ func PullCmd(root, branch string) tea.Cmd {
 			return PullDoneMsg{Branch: branch, Err: err, output: output}
 		}
 		return PullDoneMsg{Branch: branch, output: output}
+	}
+}
+
+// submoduleCmd updates the submodules.
+func submoduleCmd(root string) tea.Cmd {
+	return func() tea.Msg {
+		output, err := SubmoduleUpdate(root)
+		if err != nil {
+			return SubmoduleDoneMsg{Err: err, output: output}
+		}
+		return SubmoduleDoneMsg{output: output}
 	}
 }
 
@@ -1485,6 +1543,10 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// git pull does in a shell.
 		return m.startOrDefer(pendingAction{Kind: ActionPull})
 	case "ctrl+s":
+		// Ctrl+S brings the submodules up to date, which is what git
+		// submodule update does in a shell.
+		return m.startOrDefer(pendingAction{Kind: actionSubmodules})
+	case "ctrl+r":
 		m.ToggleSort()
 		return m, nil
 	case "ctrl+n":

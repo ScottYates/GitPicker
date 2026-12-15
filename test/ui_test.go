@@ -58,6 +58,10 @@ func keyMsg(name string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyCtrlI}
 	case "ctrl+l":
 		return tea.KeyMsg{Type: tea.KeyCtrlL}
+	case "ctrl+s":
+		return tea.KeyMsg{Type: tea.KeyCtrlS}
+	case "ctrl+r":
+		return tea.KeyMsg{Type: tea.KeyCtrlR}
 	case "ctrl+enter":
 		// Ctrl+Enter is the same byte as ctrl+j, which is the name
 		// bubbletea gives it.
@@ -587,11 +591,11 @@ func TestControlByteOpensTheNewBranchPrompt(t *testing.T) {
 
 func TestControlByteTogglesTheSort(t *testing.T) {
 	m := testModel("master", "feature/x")
-	next, _ := m.HandleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{0x13}})
+	next, _ := m.HandleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{0x12}})
 	m = next.(gitpicker.Model)
 
 	if m.SortMode != gitpicker.SortName {
-		t.Fatalf("ctrl+s should toggle the sort, got %q", m.SortMode)
+		t.Fatalf("ctrl+r should toggle the sort, got %q", m.SortMode)
 	}
 }
 
