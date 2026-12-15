@@ -1,7 +1,7 @@
-## git-picker v1.22
+## git-picker v1.23
 
-The questions the picker stops to ask are drawn in a colour of their own, so
-it is obvious when it is waiting for an answer.
+The questions the picker stops to ask are drawn in a colour of their own, and
+the branch name that is offered is left in the colour of the terminal.
 
 ### A question stands out from the screen
 
@@ -32,6 +32,18 @@ The screens that ask are:
 | a folder in the way of a clone | `Remove C:\repos\demo and clone again?` |
 | a branch name git will not take | `use TICKET-4821 instead?` |
 | after an update | `Start the new build?` |
+
+### The name that is offered is not coloured
+
+When a branch name is mended, the name the picker offers was drawn in green
+in the middle of the question. It is now left in the colour of the terminal,
+so the question is the only coloured thing on the line:
+
+```
+  use TICKET-4821 instead?
+```
+
+Only the words around it are drawn in the question colour.
 
 ### The update screen asks as well
 

@@ -3120,7 +3120,9 @@ func (m Model) viewNameFix() string {
 		b.WriteString("  " + styleError.Render(m.NameErr) + "\n")
 	}
 
-	b.WriteString("\n  " + styleQuestion.Render("use ") + styleCurrent.Render(m.NameFix) + styleQuestion.Render(" instead?") + "\n")
+	// The name that is offered is left in the colour of the terminal, so
+	// that the question is the only thing drawn in the question colour.
+	b.WriteString("\n  " + styleQuestion.Render("use ") + m.NameFix + styleQuestion.Render(" instead?") + "\n")
 
 	yes := "  yes"
 	no := "  no"

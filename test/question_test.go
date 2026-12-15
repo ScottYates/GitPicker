@@ -97,9 +97,9 @@ func TestTheQuestionStandsOut(t *testing.T) {
 				m.NameFix = "my-branch"
 				return m.View()
 			},
-			// The name that is offered keeps its own colour, so the
-			// question is drawn in two parts around it.
-			want: []string{question.Render("use "), question.Render(" instead?")},
+			// The name that is offered is not coloured, so the question
+			// is drawn in two parts around it, with the name as it is.
+			want: []string{question.Render("use ") + "my-branch" + question.Render(" instead?")},
 		},
 		{
 			name: "update",
