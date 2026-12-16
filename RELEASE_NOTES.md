@@ -1,47 +1,75 @@
-## git-picker v1.25
+## git-picker v1.26
 
-Repositories and files with spaces in their names now work.
+Ten things a review of v1.25 turned up, all fixed. Two of them could do
+something that was not asked for.
 
-### A file whose name has a space in it
+### A push that was said no to could still go out
 
-Git wraps a path in double quotes when it prints it in the short status
-format, and escapes the bytes inside, so the picker was holding a name that
-was not the name of the file. The list of files to commit showed the quotes:
+A push asked for while a commit was running stayed in the queue. The commit
+finished, the question about pushing came up, and answering no started the
+queued push anyway. The question is that push now: it does not run a second
+time, and it does not run at all when the answer is no. The same holds for
+the question about the pull request page.
 
-```
-[ ]  M "my file.txt"
-[ ] ?? "second file.txt"
-```
+### A .gitignore is read as patterns, not as names
 
-Three things went wrong because of it. The .gitignore got the quoted name
-written into it, so excluding a file did nothing at all. Committing a folder
-whose name had a space failed outright, with git saying the path did not
-match any files. And a name outside ASCII came back as escaped bytes rather
-than as the name.
+Ctrl+E wrote the path as git reported it. Git reads a line of the .gitignore
+as a pattern, so a name with a `*` in it ignored every file that matched, a
+name with a `[` in it ignored a different file, a name that starts with a
+`#` was read as a comment and ignored nothing at all, and a name with a
+line break in it wrote two patterns that ignored other files and could never
+be taken out.
 
-The list is now read in the form git documents as safe to parse, where no
-path is quoted, so the name in the list is the name of the file whatever is
-in it:
+The characters a pattern is made of are escaped now, so the file that was
+excluded is the only one that is ignored. A name with a line break in it
+cannot be written as a pattern at all, so it is refused with a message
+rather than written as two.
 
-```
-[ ]  M my file.txt
-[ ] ?? second file.txt
-```
+### The self-update could cut a git command short
 
-Excluding a file with ctrl+e now writes the real name into the .gitignore and
-git leaves the file alone, a rename with spaces in it shows the new name, and
-a name that starts with a space can be brought back with ctrl+e as well.
+Ctrl+U did not check whether git was working, so a new build could be put in
+place while a submodule update was still writing, and answering yes left the
+picker with that command still running. Ctrl+U waits for git to finish now.
 
-### The launcher takes a path with spaces in it
+### A command that finishes no longer takes the screen away
 
-`git-picker.cmd` takes a folder to start the picker in. A path with a space
-in it can be typed with or without quotes, and the launcher now joins the
-words back together, so both of these open the same folder:
+A command that finished while you were reading the help, or typing a commit
+message, put its output in front of you. It stays where it is now: the
+status line says what happened, and ctrl+o shows the output.
 
-```
-git-picker.cmd "C:\work\my repo"
-git-picker.cmd C:\work\my repo
-```
+A queued action used to start the moment the output panel opened, which
+emptied the panel and left an empty box with no sign that git was working.
+It waits for the panel to be closed.
+
+### The clone screen no longer stays up while the clone runs
+
+The address box was left on screen during a clone, with no status and no
+spinner, and a second enter started a second clone that failed and ended the
+picker. The picker goes back to the list while the clone runs, and a second
+clone is refused.
+
+### A second queued action is refused, not dropped
+
+The queue holds one action, so a second one pushed the first out without a
+word. It now says what is already waiting.
+
+### A rename commits the old file as well
+
+A staged rename was committed as the new file alone, and the deletion of the
+old one was left behind to turn up in the next file list. Both paths go in
+the commit now.
+
+### Files set aside in one repository do not come into the next
+
+After a clone, the files excluded in the repository you were in were still
+marked as excluded in the one you had just cloned, and ctrl+e on one of them
+would have written that name into the new repository's .gitignore.
+
+### The update question can be answered with the arrows
+
+The pointer could not move, and enter always meant "not now", although the
+hint says enter chooses the line the pointer is on. The arrows move the
+pointer and enter chooses the line it is on.
 
 ### Keys
 
@@ -70,7 +98,7 @@ In the file list that comes up when you commit:
 | space | tick the file the pointer is on, or untick it |
 | ctrl+a | tick every file |
 | ctrl+t | turn the ticks off and on again |
-| ctrl+e | put the file in the .gitignore, or bring it back |
+| ctrl+e | exclude the file, or bring it back |
 | enter | go on to the commit message |
 | esc | go back |
 

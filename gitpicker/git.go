@@ -349,6 +349,11 @@ func createBranch(name string, cwd string) (string, error) {
 type FileStatus struct {
 	Code string
 	Path string
+
+	// OldPath is the path a renamed or copied file had before, when git
+	// reports one. It is named in the commit as well, so that the deletion
+	// of the old file goes in with the new one.
+	OldPath string
 }
 
 // statusFiles lists the files git has something to say about.
@@ -384,12 +389,15 @@ func StatusFiles(cwd string) ([]FileStatus, string, error) {
 		}
 		status := entry[:2]
 		path := entry[3:]
+		file := FileStatus{Code: status, Path: path}
 		if strings.ContainsAny(status, "RC") && i+1 < len(entries) {
-			// The path the file had before is the next entry, and it is
-			// not a file to commit.
+			// The path the file had before is the next entry. It is not a
+			// file to commit, but it is named in the commit, so that the
+			// deletion of the old file goes in with the new one.
 			i++
+			file.OldPath = entries[i]
 		}
-		files = append(files, FileStatus{Code: status, Path: path})
+		files = append(files, file)
 	}
 	return files, gitOutput(stdout, stderr), nil
 }
@@ -399,7 +407,13 @@ func StatusFiles(cwd string) ([]FileStatus, string, error) {
 // The files are added first, because a path-limited commit cannot pick up a
 // file git has never seen. The commit is then limited to those same paths,
 // so anything else that happened to be staged is left alone.
-func CommitFiles(cwd, message string, paths []string) (string, error) {
+//
+// oldPaths are the paths that renamed or copied files had before. They are
+// not added, because the file is not there any more and git has nothing to
+// stage for it, but they are named in the commit so that the deletion of the
+// old file goes in with the new one. Without them a rename commits only the
+// new file, and the deletion of the old one is left behind.
+func CommitFiles(cwd, message string, paths []string, oldPaths ...string) (string, error) {
 	if len(paths) == 0 {
 		return "", fmt.Errorf("no files were selected")
 	}
@@ -414,6 +428,7 @@ func CommitFiles(cwd, message string, paths []string) (string, error) {
 	}
 
 	commit := append([]string{"commit", "-m", message, "--"}, paths...)
+	commit = append(commit, oldPaths...)
 	stdout, stderr, code = runGit(commit, cwd)
 	_, err := CheckGit(stdout, stderr, code, "commit")
 	return gitOutput(stdout, stderr), err

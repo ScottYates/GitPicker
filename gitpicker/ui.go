@@ -486,6 +486,10 @@ type pendingAction struct {
 	newName string
 	message string
 	paths   []string
+
+	// oldPaths are the paths that renamed files had before, which go in
+	// the commit as well.
+	oldPaths []string
 }
 
 const (
@@ -806,7 +810,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// The switch and the pull are one thing that was asked for, so
 		// they are shown together once the work is done.
-		m.ShowOutput()
+		m.showOutputIfIdle()
 		return m.resumePending()
 
 	case PullDoneMsg:
@@ -817,7 +821,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Status = fmt.Sprintf("Pulled %s (%.1fs)", msg.Branch, time.Since(m.pullStarted).Seconds())
 		m.StatusErr = false
 		m.AddOutput("git pull", msg.output)
-		m.ShowOutput()
+		m.showOutputIfIdle()
 		return m.resumePending()
 
 	case SubmoduleDoneMsg:
@@ -836,7 +840,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Status = fmt.Sprintf("Submodules updated (%.1fs)", time.Since(m.submoduleStarted).Seconds())
 		m.StatusErr = false
 		m.AddOutput(SubmoduleCommand, msg.output)
-		m.ShowOutput()
+		m.showOutputIfIdle()
 		return m.resumePending()
 
 	case FilesLoadedMsg:
@@ -866,8 +870,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Status = fmt.Sprintf("Committed %s (%d file%s)", msg.Message, msg.Files, plural(msg.Files))
 		m.StatusErr = false
 		m.AddOutput("git commit", msg.output)
+		if m.Phase != PhaseList {
+			// The user is on another screen, so the output is not put in
+			// front of them and the question about pushing is not asked.
+			// What was asked for while the commit was running still goes.
+			return m.resumePending()
+		}
 		// The output is shown first, and the question about pushing comes
-		// after it has been read.
+		// after it has been read. A push that was asked for while the
+		// commit was running is that question, so it must not run as well,
+		// and it must not run at all when the answer is no.
+		m.dropPendingPush()
 		m.AfterOutput = AfterPushConfirm
 		m.ShowOutput()
 		return m, nil
@@ -885,7 +898,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Status = "Cloned into " + msg.target
 		m.StatusErr = false
-		m.ShowOutput()
+		m.showOutputIfIdle()
 		return m, nil
 
 	case ClipboardMsg:
@@ -910,11 +923,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Status = "Pushed " + m.Current
 		m.StatusErr = false
 		m.AddOutput("git push", msg.output)
+		if m.Phase != PhaseList {
+			// The user is on another screen, so the output is not put in
+			// front of them and the question about the pull request page
+			// is not asked. The address is in the output, which is kept.
+			return m.resumePending()
+		}
 		// A push comes with the address of a pull request page when the
 		// remote prints one, and the user is asked whether to open it.
-		// The question comes after the output has been read.
+		// The question comes after the output has been read. A push that
+		// was asked for while this one was running is not run again.
 		if msg.PrURL != "" {
 			m.PrURL = msg.PrURL
+			m.dropPendingPush()
 			m.AfterOutput = AfterPRConfirm
 			m.ShowOutput()
 			return m, nil
@@ -1034,6 +1055,18 @@ func (m *Model) ShowOutput() {
 	m.OutputScroll = 0
 }
 
+// showOutputIfIdle puts the git output on screen, unless the user is on
+// another screen.
+//
+// A command that finishes while the user is reading the help, or typing a
+// commit message, must not pull them out of it. The output is kept, so it
+// can be shown with ctrl+o.
+func (m *Model) showOutputIfIdle() {
+	if m.Phase == PhaseList {
+		m.ShowOutput()
+	}
+}
+
 // enterRepo moves the picker into a repository.
 //
 // It is used after a clone, so the branches on offer are the ones in the
@@ -1050,6 +1083,11 @@ func (m *Model) enterRepo(root string) error {
 	m.Cursor = 0
 	m.Offset = 0
 	m.SetBranches(branches)
+	// The files that were set aside belong to the repository that was left,
+	// so they do not come into the one that was just cloned.
+	m.Files = nil
+	m.FileSelected = map[string]bool{}
+	m.FileExcluded = nil
 	return nil
 }
 
@@ -1084,6 +1122,14 @@ func (m *Model) resumePending() (tea.Model, tea.Cmd) {
 	if m.Pending == nil {
 		return *m, nil
 	}
+	// The output of the command that just finished is on screen and has to
+	// be read, so the next one waits for the panel to be closed. Without
+	// this the queued command would empty the panel the moment it opened,
+	// and the screen would show an empty box with no sign that git is
+	// working.
+	if m.Phase == PhaseOutput {
+		return *m, nil
+	}
 	action := *m.Pending
 	m.Pending = nil
 	return m.run(action)
@@ -1093,7 +1139,7 @@ func (m *Model) resumePending() (tea.Model, tea.Cmd) {
 func (m *Model) run(action pendingAction) (tea.Model, tea.Cmd) {
 	switch action.Kind {
 	case actionCommit:
-		return m.startCommit(action.message, action.paths)
+		return m.startCommit(action.message, action.paths, action.oldPaths)
 	case actionPush:
 		return m.startPush()
 	case ActionPull:
@@ -1109,12 +1155,47 @@ func (m *Model) run(action pendingAction) (tea.Model, tea.Cmd) {
 // working.
 func (m *Model) startOrDefer(action pendingAction) (tea.Model, tea.Cmd) {
 	if m.gitBusy() {
+		if m.Pending != nil {
+			// The slot holds one action, so a second one would push the
+			// first out without a word. Saying so is better than dropping
+			// what was asked for first.
+			m.Status = pendingName(m.Pending.Kind) + " is already waiting: let it finish first"
+			m.StatusErr = false
+			return *m, nil
+		}
 		m.Pending = &action
 		m.Status = "waiting for the current git command to finish..."
 		m.StatusErr = false
 		return *m, nil
 	}
 	return m.run(action)
+}
+
+// pendingName is what a queued action is called in a message.
+func pendingName(kind string) string {
+	switch kind {
+	case actionCommit:
+		return "the commit"
+	case actionPush:
+		return "the push"
+	case ActionPull:
+		return "the pull"
+	case actionSubmodules:
+		return "the submodule update"
+	default:
+		return "the switch"
+	}
+}
+
+// dropPendingPush takes a push out of the queue when a question about
+// pushing is about to be asked.
+//
+// The question is that push, so it must not run a second time, and it must
+// not run at all when the answer is no.
+func (m *Model) dropPendingPush() {
+	if m.Pending != nil && m.Pending.Kind == actionPush {
+		m.Pending = nil
+	}
 }
 
 // startSwitch begins the git work for a picked branch.
@@ -1133,13 +1214,13 @@ func (m *Model) startSwitch(branch Branch, newName string) (tea.Model, tea.Cmd) 
 }
 
 // startCommit commits the selected files.
-func (m *Model) startCommit(message string, paths []string) (tea.Model, tea.Cmd) {
+func (m *Model) startCommit(message string, paths, oldPaths []string) (tea.Model, tea.Cmd) {
 	m.Busy = true
 	m.Status = "committing..."
 	m.StatusErr = false
 	m.clearOutput()
 	root := m.Root
-	return *m, tea.Batch(commitCmd(root, message, paths), spinnerTick())
+	return *m, tea.Batch(commitCmd(root, message, paths, oldPaths), spinnerTick())
 }
 
 // startPush pushes the current branch.
@@ -1265,9 +1346,9 @@ func submoduleCmd(root string) tea.Cmd {
 }
 
 // commitCmd commits the selected files with the message.
-func commitCmd(root, message string, paths []string) tea.Cmd {
+func commitCmd(root, message string, paths, oldPaths []string) tea.Cmd {
 	return func() tea.Msg {
-		output, err := CommitFiles(root, message, paths)
+		output, err := CommitFiles(root, message, paths, oldPaths...)
 		if err != nil {
 			return CommitDoneMsg{Message: message, Err: err, output: output}
 		}
@@ -1531,7 +1612,14 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	switch key {
 	case "ctrl+c":
-		// Ctrl+C starts a commit: the changed files are listed next.
+		// Ctrl+C starts a commit: the changed files are listed next. Git
+		// will not let two commands touch the index at once, so it waits
+		// for the one that is running.
+		if m.gitBusy() {
+			m.Status = "waiting for the current git command to finish..."
+			m.StatusErr = false
+			return m, nil
+		}
 		m.Phase = PhaseFiles
 		m.Status = "looking for changes..."
 		m.StatusErr = false
@@ -1580,6 +1668,14 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// Ctrl+U fetches the newest build and puts it in place of the
 		// one that is running.
 		if m.Updating {
+			return m, nil
+		}
+		// It waits for git to finish, because the new build takes the
+		// console over and a command that is still running would be cut
+		// short.
+		if m.gitBusy() {
+			m.Status = "git is still working: the update can wait"
+			m.StatusErr = false
 			return m, nil
 		}
 		m.Updating = true
@@ -2050,9 +2146,10 @@ func (m Model) commitMessage() (tea.Model, tea.Cmd) {
 	m.Files = nil
 	m.FileSelected = map[string]bool{}
 	return m.startOrDefer(pendingAction{
-		Kind:    actionCommit,
-		message: message,
-		paths:   paths,
+		Kind:     actionCommit,
+		message:  message,
+		paths:    paths,
+		oldPaths: m.SelectedOldPaths(),
 	})
 }
 
@@ -2161,8 +2258,17 @@ func (m Model) handleCloneKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.Phase = PhaseRemove
 			return m, nil
 		}
+		if m.gitBusy() {
+			m.Status = "waiting for the current git command to finish..."
+			m.StatusErr = false
+			return m, nil
+		}
 		m.CloneBuf = ""
 		m.clonePos = 0
+		// The clone runs in the background, so the picker goes back to the
+		// list. The address box would show nothing happening, and a second
+		// enter would start a second clone.
+		m.Phase = PhaseList
 		return m.startClone(address)
 	case "backspace":
 		runes := []rune(m.CloneBuf)
@@ -2406,6 +2512,24 @@ func (m Model) SelectedPaths() []string {
 		}
 		if m.FileSelected[file.Path] {
 			paths = append(paths, file.Path)
+		}
+	}
+	return paths
+}
+
+// SelectedOldPaths are the paths that the ticked files had before they were
+// renamed or copied.
+//
+// They are named in the commit as well, so that the deletion of the old file
+// goes in with the new one.
+func (m Model) SelectedOldPaths() []string {
+	var paths []string
+	for _, file := range m.Files {
+		if _, excluded := m.excludedFile(file.Path); excluded {
+			continue
+		}
+		if m.FileSelected[file.Path] && file.OldPath != "" {
+			paths = append(paths, file.OldPath)
 		}
 	}
 	return paths

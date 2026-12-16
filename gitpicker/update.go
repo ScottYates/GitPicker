@@ -334,24 +334,53 @@ func relaunch(path string) (int, error) {
 func (m Model) handleUpdateConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch keyName(msg) {
 	case "y":
-		// The path is the one the picker was started from, which is where
-		// the new build was put, so the build that takes over is the new
-		// one and not the old one.
-		path, err := RunningPath()
-		if err != nil {
-			m.Phase = PhaseList
-			m.Status = "the update went in, but it could not be started: " + firstLine(err.Error())
-			m.StatusErr = true
-			return m, nil
+		return m.startTheNewBuild()
+	case "n", "esc":
+		return m.keepTheOldBuild()
+	case "up":
+		if m.updateChoice > 0 {
+			m.updateChoice--
 		}
-		m.Relaunch = path
-		return m, tea.Quit
-	case "n", "esc", "enter":
+		return m, nil
+	case "down":
+		if m.updateChoice < 1 {
+			m.updateChoice++
+		}
+		return m, nil
+	case "enter":
+		// Enter chooses the line the pointer is on, which is what the hint
+		// under the question says.
+		if m.updateChoice == 0 {
+			return m.startTheNewBuild()
+		}
+		return m.keepTheOldBuild()
+	}
+	return m, nil
+}
+
+// startTheNewBuild leaves the picker, which has put the console back as it
+// found it, and the new build takes the console over.
+func (m Model) startTheNewBuild() (tea.Model, tea.Cmd) {
+	// The path is the one the picker was started from, which is where the
+	// new build was put, so the build that takes over is the new one and
+	// not the old one.
+	path, err := RunningPath()
+	if err != nil {
 		m.Phase = PhaseList
-		m.Status = "updated to " + m.UpdatedTo + ", start the picker again to use it"
-		m.StatusErr = false
+		m.Status = "the update went in, but it could not be started: " + firstLine(err.Error())
+		m.StatusErr = true
 		return m, nil
 	}
+	m.Relaunch = path
+	return m, tea.Quit
+}
+
+// keepTheOldBuild leaves the picker open with the new build waiting for the
+// next time it is started.
+func (m Model) keepTheOldBuild() (tea.Model, tea.Cmd) {
+	m.Phase = PhaseList
+	m.Status = "updated to " + m.UpdatedTo + ", start the picker again to use it"
+	m.StatusErr = false
 	return m, nil
 }
 

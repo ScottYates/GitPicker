@@ -260,6 +260,19 @@ back on the list by hand in `WithExcluded`. Without that they would vanish
 the moment the list was loaded again, and there would be no way to take them
 out of the .gitignore from the picker.
 
+**A .gitignore is read as patterns, not as names.** Writing a path as git
+reports it is wrong for a name with a `*`, a `?`, a `[`, a `#` or a `!`
+at the start, a backslash, or a space at the end: git reads the line as a
+pattern, so it ignores other files, or a different file, or nothing at all.
+`gitignorePattern` escapes them, and a name with a line break in it is
+refused because no pattern can hold one.
+
+**A queued action has to wait for the output panel.** `resumePending` runs
+the action that was held back, and the action clears the output when it
+starts. Running it while the panel of the command that just finished is on
+screen empties the panel, and the screen is an empty box with no sign that
+git is working. It waits for the panel to be closed instead.
+
 **A scroll position is clamped to the text.** The position is the line at
 the top of the panel, so the last page that has anything on it starts at
 `total-rows`. Without the clamp, scrolling past the end leaves the panel
