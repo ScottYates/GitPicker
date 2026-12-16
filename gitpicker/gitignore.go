@@ -70,7 +70,7 @@ func RemoveFromGitignore(root, path string) error {
 	kept := make([]string, 0, len(lines))
 	found := false
 	for _, line := range lines {
-		if strings.TrimSpace(line) == path {
+		if lineNames(line, path) {
 			found = true
 			continue
 		}
@@ -93,17 +93,29 @@ func RemoveFromGitignore(root, path string) error {
 
 // ignoredAlready reports whether the path is in the text already.
 //
-// The lines are compared as they are, with the spaces taken off, because
-// that is how git reads them. A comment is not a pattern.
+// The lines are compared as they were written, because that is how git
+// reads them. A comment is not a pattern.
 func ignoredAlready(text, path string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		if line == path {
+		if lineNames(line, path) {
 			return true
 		}
 	}
 	return false
+}
+
+// lineNames tells whether a line of the .gitignore names the path.
+//
+// The line is compared as it was written, with only the end of the line
+// taken off, because git reads a pattern that way: a name that starts with a
+// space is a different name from one that does not. Taking the spaces off
+// both ends would make " leading.txt" and "leading.txt" the same path, so
+// bringing one back would take the other one's line out, and a file could
+// never be brought back at all.
+func lineNames(line, path string) bool {
+	return strings.TrimRight(line, "\r") == path
 }

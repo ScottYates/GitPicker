@@ -31,6 +31,7 @@ are in the `test` folder, in the `gitpicker_test` package.
 | `gitpicker/fuzzy.go` | the fuzzy matching and its ranking |
 | `gitpicker/message.go` | the commit message as text, and where the caret is |
 | `gitpicker/branchname.go` | what git refuses in a branch name, and the name that is offered instead |
+| `gitpicker/gitignore.go` | putting a file in the .gitignore of the repository, and taking it out |
 | `gitpicker/help.go` | the panel with every key in it, and the help it shows |
 | `gitpicker/scroll.go` | the scrolling the text panels share, and the clamp on it |
 | `gitpicker/update.go` | the self update: the release page, the download, the swap |
@@ -40,6 +41,7 @@ are in the `test` folder, in the `gitpicker_test` package.
 | `gitpicker/codepage_windows.go` | the code page the console reads the output with |
 | `gitpicker/codepage_other.go` | the same, for the builds that need no code page |
 | `gitpicker/history.go` | the saved commit messages |
+| `gitpicker/submodule.go` | the command that brings the submodules up to date |
 | `gitpicker/clone.go`, `pullrequest.go`, `browser.go` | the other jobs the picker does |
 | `gitpicker/clipboard_windows.go`, `clipboard_other.go` | the clipboard, per platform |
 | `gitpicker/paths.go`, `longpath_windows.go`, `longpath_other.go` | where things live on disk |
@@ -203,6 +205,31 @@ inside the model.
 that is picked, and in front of the choice that is pointed at when there is a
 question to answer. The header and the search line are indented by two
 spaces instead, so that they line up with the branches below them.
+
+**Git quotes the paths it prints.** In the short status format git wraps a
+path that holds a space, a quote or anything outside ASCII in double quotes
+and escapes the bytes inside, so a path read from `git status --porcelain` is
+not the name of the file: it is the name with the quotes on it. Written into
+the .gitignore it is a pattern git does not understand, and passed back as a
+pathspec it does not match. `StatusFiles` asks for `-z` instead, which is the
+form git documents as safe to parse: nothing is quoted and each entry ends
+with a NUL. A rename is two entries in that form, the new path and then the
+old one, so the old one has to be stepped over.
+
+**A .gitignore line is compared as it was written.** `lineNames` takes only
+the end of the line off, because git reads a pattern that way: a name that
+starts with a space is a different name from one that does not. Trimming both
+ends would make the two the same path, so bringing one back would take the
+other one's line out, and a file whose name starts with a space could never
+be brought back at all.
+
+**`shift` moves `%0` as well.** The launcher joins its arguments so that a
+path with a space in it works whether or not it was typed in quotes, and
+that means shifting through them. After a shift `%~dp0` is the folder that
+was asked for rather than the one the launcher is in, so the launcher takes
+its own folder into a variable before the loop. A test that swaps the line
+that starts the picker for an echo will not catch this, because that line is
+the only one that uses it.
 
 **The key names are not what you would guess.** Bubbletea calls the page
 down key "pgdown", not "pgdn", and the page up key "pgup". A handler that

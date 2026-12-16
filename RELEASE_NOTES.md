@@ -1,43 +1,47 @@
-## git-picker v1.24
+## git-picker v1.25
 
-A key that brings the submodules of the repository up to date.
+Repositories and files with spaces in their names now work.
 
-### Ctrl+S updates the submodules
+### A file whose name has a space in it
 
-In the branch list, ctrl+s runs:
-
-```
-git submodule update --init --recursive --remote
-```
-
---init fetches the submodules that were never fetched, --recursive does the
-ones inside those as well, and --remote moves each one to the newest commit
-on the branch it tracks, rather than to the commit the repository recorded.
-
-It is run in the root of the repository, so every submodule in it is
-reached. The picker stays on screen while it runs, because fetching
-submodules can take a while, and what git said is put on screen when it is
-done, the same as a push or a pull.
-
-A repository with nothing to update, or one with no submodules at all, has
-nothing to show, so the picker says so on the status line and opens no
-panel:
+Git wraps a path in double quotes when it prints it in the short status
+format, and escapes the bytes inside, so the picker was holding a name that
+was not the name of the file. The list of files to commit showed the quotes:
 
 ```
-the submodules are up to date
+[ ]  M "my file.txt"
+[ ] ?? "second file.txt"
 ```
 
-### The sort key moved to Ctrl+R
+Three things went wrong because of it. The .gitignore got the quoted name
+written into it, so excluding a file did nothing at all. Committing a folder
+whose name had a space failed outright, with git saying the path did not
+match any files. And a name outside ASCII came back as escaped bytes rather
+than as the name.
 
-Ctrl+S used to change the sort, and it is the submodules now. The sort is on
-ctrl+r, so the habit of reaching for ctrl+s has to change.
+The list is now read in the form git documents as safe to parse, where no
+path is quoted, so the name in the list is the name of the file whatever is
+in it:
 
-### The hint has a column for it
+```
+[ ]  M my file.txt
+[ ] ?? second file.txt
+```
 
-The hint at the bottom of the branch list has a column for the new key, so
-it stays two rows in a window wide enough for six columns. A narrower window
-gets fewer columns and one more row, rather than a hint that runs off the
-edge.
+Excluding a file with ctrl+e now writes the real name into the .gitignore and
+git leaves the file alone, a rename with spaces in it shows the new name, and
+a name that starts with a space can be brought back with ctrl+e as well.
+
+### The launcher takes a path with spaces in it
+
+`git-picker.cmd` takes a folder to start the picker in. A path with a space
+in it can be typed with or without quotes, and the launcher now joins the
+words back together, so both of these open the same folder:
+
+```
+git-picker.cmd "C:\work\my repo"
+git-picker.cmd C:\work\my repo
+```
 
 ### Keys
 
@@ -66,7 +70,7 @@ In the file list that comes up when you commit:
 | space | tick the file the pointer is on, or untick it |
 | ctrl+a | tick every file |
 | ctrl+t | turn the ticks off and on again |
-| ctrl+e | exclude the file, or bring it back |
+| ctrl+e | put the file in the .gitignore, or bring it back |
 | enter | go on to the commit message |
 | esc | go back |
 

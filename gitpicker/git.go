@@ -353,28 +353,43 @@ type FileStatus struct {
 
 // statusFiles lists the files git has something to say about.
 //
-// This is the short format, one entry per line: two characters of status, a
-// space, then the path. A rename shows as "old -> new" and the new path is
-// the one that gets committed.
+// The output is asked for with -z, which is the form git documents as safe
+// to parse. In the text form git wraps a path that holds a space, a quote or
+// anything outside ASCII in double quotes and escapes the bytes inside, so a
+// path read from there is not the name of the file: it is the name with the
+// quotes on it. That path would then be written into the .gitignore as a
+// pattern git does not understand, and passed back to git as a pathspec it
+// cannot match. With -z no path is quoted and each entry ends with a NUL
+// rather than a newline, so a path is exactly the name of the file however
+// odd it is.
 //
-// The output comes back as well, though the file list is already that
-// output shown as a list.
+// A rename is two entries in this form: the new path, then the old one, each
+// ended by a NUL. The new path is the one that gets committed, so the old
+// one is stepped over.
+//
+// The output comes back as well, though it is only of use when git failed:
+// it is in the -z form, which is not meant to be read.
 func StatusFiles(cwd string) ([]FileStatus, string, error) {
-	stdout, stderr, code := runGit([]string{"status", "--porcelain"}, cwd)
+	stdout, stderr, code := runGit([]string{"status", "--porcelain", "-z"}, cwd)
 	if _, err := CheckGit(stdout, stderr, code, "status"); err != nil {
 		return nil, gitOutput(stdout, stderr), err
 	}
 
 	var files []FileStatus
-	for _, line := range strings.Split(stdout, "\n") {
-		if len(line) < 4 {
+	entries := strings.Split(stdout, "\x00")
+	for i := 0; i < len(entries); i++ {
+		entry := entries[i]
+		if len(entry) < 4 {
 			continue
 		}
-		path := line[3:]
-		if i := strings.Index(path, " -> "); i >= 0 {
-			path = path[i+4:]
+		status := entry[:2]
+		path := entry[3:]
+		if strings.ContainsAny(status, "RC") && i+1 < len(entries) {
+			// The path the file had before is the next entry, and it is
+			// not a file to commit.
+			i++
 		}
-		files = append(files, FileStatus{Code: line[:2], Path: path})
+		files = append(files, FileStatus{Code: status, Path: path})
 	}
 	return files, gitOutput(stdout, stderr), nil
 }
