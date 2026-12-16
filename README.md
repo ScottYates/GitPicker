@@ -53,6 +53,7 @@ In the branch list:
 | Key | What it does |
 | --- | --- |
 | type | filter the branches |
+| backspace | take the last character off the filter |
 | up / down | move the pointer |
 | pgup / pgdn | move a screenful, in the list and in the text panels |
 | enter | switch to the highlighted branch and pull |
@@ -72,12 +73,14 @@ In the file list that comes up when you commit:
 
 | Key | What it does |
 | --- | --- |
+| up / down | move the pointer |
+| pgup / pgdn | move a screenful |
 | space | tick the file the pointer is on, or untick it |
 | ctrl+a | tick every file |
 | ctrl+t | turn the ticks off and on again |
-| ctrl+e | put the file in the .gitignore, or bring it back |
+| ctrl+e or ctrl+i | put the file in the .gitignore, or bring it back |
 | enter | go on to the commit message |
-| esc | go back |
+| esc or ctrl+c | cancel and go back to the branch list |
 
 In the commit message box:
 
@@ -87,6 +90,7 @@ In the commit message box:
 | enter | add a line to the message |
 | ctrl+p / ctrl+n | walk the saved messages |
 | esc | go back to the file list |
+| ctrl+c | give up the commit and go back to the branch list |
 
 In any text box:
 
@@ -103,8 +107,18 @@ On the questions:
 | Key | What it does |
 | --- | --- |
 | y / n | answer the push question, the pull request question and the name question |
-| enter | yes, on the questions about cloning |
-| esc | no, on the questions about cloning |
+| up / down | move the pointer on those questions |
+| enter | choose the answer the pointer is on |
+| y or enter | yes, on the questions about cloning |
+| esc or n | no, on the questions about cloning |
+
+After ctrl+u has put a newer build in place, the picker asks whether to
+start it:
+
+| Key | What it does |
+| --- | --- |
+| y | start the new build now |
+| n, esc or enter | not now, the new build waits for the next time |
 
 Escape is the way out. Escape always leaves, even while git is working.
 
